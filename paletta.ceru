@@ -1,0 +1,42 @@
+import "std:env" as env;
+import "std:fs" as fs;
+import "lib/plan.ceru" as plan;
+import "lib/verify.ceru" as run;
+
+fn arg(i: i64) -> string {
+    env::Argument::Value { text: s } = env::arg(i) else {
+        return "";
+    };
+    return s;
+}
+
+fn main() -> void {
+    mode: = arg(0);
+    n: = env::arg_count();
+    if !((mode == "list" && n == 2) || (mode == "verify" && (n == 3 || n == 4)) || (mode == "replay" && n == 4)) {
+        print(run::error("usage").record);
+        return;
+    }
+    book: = plan::load(arg(1));
+    if book.compiler == "" {
+        print(run::error("invalid-plan").record);
+        return;
+    }
+    if mode == "list" {
+        print(plan::list(book));
+        return;
+    }
+    mut saved: string = "";
+    if mode == "replay" {
+        saved = fs::read_text(arg(3), 16384);
+        if saved == "" {
+            print(run::error("empty-record").record);
+            return;
+        }
+    }
+    result: = run::verify(book, arg(2), saved);
+    if mode == "verify" && n == 4 {
+        fs::write_new(arg(3), result.record, 16384);
+    }
+    print(result.record);
+}

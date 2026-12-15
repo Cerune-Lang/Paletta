@@ -11,32 +11,70 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, windows-2025]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - id: kit
+      - name: Install the published reference compiler
         uses: Cerune-Lang/setup-cerune@664badd0a1afaf8ac2e21f21433e4808cb8a173f
         with:
           version: '0.11.0'
-      - run: python -m pip install .
-      - name: Test limits, replay and failure sites
-        env:
-          CERUNE_BIN: ${{ steps.kit.outputs.cerune }}
-        run: python -m unittest discover -s tests -v
-      - name: Verify installed CLI
-        shell: bash
-        env:
-          CERUNE_BIN: ${{ steps.kit.outputs.cerune }}
+      - name: Check the sample against the published kit
+        shell: pwsh
         run: |
-          cerune-paletta verify examples/plan.json --case stop --compiler "$CERUNE_BIN" --record stop.record.json
-          cerune-paletta replay examples/plan.json --case stop --compiler "$CERUNE_BIN" --record stop.record.json
+          if ((cerune run-vm examples/sum.ceru) -ne '16' -or $LASTEXITCODE) { throw "unexpected sum" }
+      # The published kit predates --source-stdin and process memory limits.
+      - uses: actions/checkout@v6
+        with:
+          repository: Cerune-Lang/Cerune
+          ref: 53c8cd7560b5ed6ff84167348603490460b0a0f8
+          path: target/compiler
+          persist-credentials: false
+      - name: Build the pinned compiler and supervisor
+        working-directory: target/compiler
+        run: cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
+      - name: Prepare the registered compiler
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path target/compiler/target/release).Path
+          $empty = (New-Item -ItemType Directory target/empty).FullName
+          if ($IsWindows) {
+            $ce = Join-Path $bin cerune.exe
+            & $ce run-vm configure.ceru --file-root target -- windows $ce $empty
+          } else {
+            $ce = Join-Path $bin cerune
+            & $ce run-vm configure.ceru --file-root target -- linux $ce $empty "$bin/examples/subprocess_linux_supervisor"
+          }
+          if ($LASTEXITCODE -or !(Test-Path target/process.json)) { throw "configuration failed" }
+          "CERUNE_BIN=$ce" >> $env:GITHUB_ENV
+      - name: Check JSON, verdicts, record and replay
+        shell: pwsh
+        run: |
+          $ce = $env:CERUNE_BIN
+          foreach ($route in 'run','run-mir','ssa','run-vm') {
+            $flags = @()
+            $mode = $route
+            if ($route -eq 'ssa') { $mode = 'run-mir'; $flags = @('--ssa') }
+            $a = & $ce $mode tests/json.ceru @flags
+            if ($LASTEXITCODE -or ($a -join ',') -ne 'true,true,true,true,true') { throw "$route JSON" }
+            $b = & $ce $mode tests/verify.ceru @flags --file-root examples --process-config target/process.json
+            if ($LASTEXITCODE -or $b -ne 'ok') { throw "$route comparison" }
+          }
+          $common = @('run-vm','paletta.ceru','--file-root','examples','--process-config','target/process.json','--')
+          $record = & $ce @common verify plan.json stop stop.record.json
+          if ($LASTEXITCODE -or !($record | ConvertFrom-Json).passed) { throw "verify" }
+          $replay = & $ce @common replay plan.json stop stop.record.json
+          if ($LASTEXITCODE -or $record -cne $replay) { throw "replay" }
+      - name: Reject wrong results and incomplete operations
+        shell: pwsh
+        run: |
+          foreach ($case in 'wrong','site','reason','output-limit','timeout') {
+            $result = & $env:CERUNE_BIN run-vm tests/rejections.ceru --file-root tests/data --process-config target/process.json -- $case
+            if ($LASTEXITCODE -or $result -ne 'ok') { throw "$case failed" }
+          }

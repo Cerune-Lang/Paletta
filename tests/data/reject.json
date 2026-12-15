@@ -1,0 +1,38 @@
+{
+  "schema": "paletta-plan-v1",
+  "cases": {
+    "timeout": {
+      "source": "timeout.ceru",
+      "sha256": "04cb9abe0d69bd1abe50f676f482db1c460b17b868dfebab85aa8ab041972767",
+      "stdout": ""
+    },
+    "output-limit": {
+      "source": "output-limit.ceru",
+      "sha256": "a5d073ea8663cf37d2290f6d55d56a669a58b4bfdfa97adbce31b784c22c8a8c",
+      "stdout": ""
+    },
+    "wrong": {
+      "source": "wrong.ceru",
+      "sha256": "3b669fda26980fa1c10d1c1c6df9bbe8e4660349d7729381017a71cd67e91985",
+      "stdout": ""
+    },
+    "site": {
+      "source": "site.ceru",
+      "sha256": "7babe83f3d0ff755c00b69f3efd6f9af3f5d8113b8628dd5a500741a8efbf01a",
+      "stdout": "",
+      "stop": {
+        "code": "division-by-zero",
+        "expression": "n:i32"
+      }
+    },
+    "reason": {
+      "source": "site.ceru",
+      "sha256": "7babe83f3d0ff755c00b69f3efd6f9af3f5d8113b8628dd5a500741a8efbf01a",
+      "stdout": "",
+      "stop": {
+        "code": "integer-overflow",
+        "expression": "2 / n"
+      }
+    }
+  }
+}

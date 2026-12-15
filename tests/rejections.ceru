@@ -1,0 +1,46 @@
+// Exercise host failures without granting the tested program any connections.
+import "../lib/json.ceru" as j;
+import "../lib/plan.ceru" as plan;
+import "../lib/verify.ceru" as harness;
+import "std:env" as env;
+import "std:string" as str;
+import "std:option" as opt;
+
+fn contains(text: string, term: string) -> bool {
+    opt::Option::<i64>::Some { value: i } = str::find(text, term) else {
+        return false;
+    };
+    return i >= 0;
+}
+
+fn main() -> void {
+    p: = plan::load("reject.json");
+    if p.compiler == "" {
+        print("bad-fixtures");
+        return;
+    }
+    env::Argument::Value { text: which } = env::arg(0) else {
+        return;
+    };
+    for (i: i64, c: plan::Case in borrow p.cases) {
+        if c.name != which {
+            continue;
+        }
+        r: = harness::verify(p, c.name, "");
+        if r.passed || !j::valid(r.record) || contains(r.record, "private") {
+            print("invalid");
+            return;
+        }
+        if c.name == "timeout" || c.name == "output-limit" {
+            if !contains(r.record, j::quote(c.name)) || !contains(r.record, "\"agreement\":null") || contains(r.record, "\"route\":\"mir\"") {
+                print(r.record);
+                return;
+            }
+        } else if !contains(r.record, "\"agreement\":true") || !contains(r.record, "\"status\":\"mismatch\"") {
+            print("all routes made the same mistake");
+            return;
+        }
+        print("ok");
+        return;
+    }
+}
