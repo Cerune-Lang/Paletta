@@ -63,7 +63,7 @@ jobs:
           $empty = (New-Item -ItemType Directory target/empty).FullName
           $ce = $env:CERUNE_BIN
           $config = @('project','run','configure','--manifest','Cerune.toml','--allow-read','.','--route','vm',
-                      '--permissions-sha256','06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8','--file-root','target','--')
+                      '--permissions-sha256','eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986','--file-root','target','--')
           if ($IsWindows) {
             & $ce @config windows $ce $empty
           } else {
@@ -74,7 +74,7 @@ jobs:
         shell: pwsh
         run: |
           $ce = $env:CERUNE_BIN
-          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8')
+          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986')
           $worker = @('--process-config','target/process.json')
           foreach ($route in 'hir','mir','ssa','vm') {
             $out = & $ce project run check-replay @common --route $route @worker --file-root examples
@@ -89,3 +89,24 @@ jobs:
             $result = & $ce project run check-rejection @common --route vm @worker --file-root tests/data -- $case
             if ($LASTEXITCODE -or $result -ne 'ok') { throw "$case failed" }
           }
+      - name: Get the reviewed 17-word Cisa demo
+        uses: actions/checkout@v6
+        with:
+          repository: Cerune-Lang/Cisa
+          ref: 6ee672a9bb2fa57e00bf0363f7479b25648f3a4d
+          path: target/cisa
+          persist-credentials: false
+          sparse-checkout: src
+      - name: Verify Cisa and reproduce the record
+        shell: pwsh
+        run: |
+          $root = (New-Item -ItemType Directory target/rom).FullName
+          Copy-Item -LiteralPath examples/cisa/plan.json -Destination $root
+          Copy-Item -LiteralPath target/cisa/src/cpu.ceru -Destination "$root/program.ceru"
+          $cli = @('project','run','paletta','--manifest','Cerune.toml','--allow-read','.','--route','vm',
+                   '--permissions-sha256','eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986',
+                   '--file-root',$root,'--process-config','target/process.json','--')
+          $record = & $env:CERUNE_BIN @cli verify plan.json cisa program.record.json
+          if ($LASTEXITCODE -or !($record | ConvertFrom-Json).passed) { throw 'Cisa comparison' }
+          $again = & $env:CERUNE_BIN @cli replay plan.json cisa program.record.json
+          if ($LASTEXITCODE -or $record -cne $again) { throw 'Cisa replay' }

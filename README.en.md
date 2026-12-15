@@ -27,7 +27,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and three libraries for Luve (`json`, `plan`, `verify`). The [test plan](Cerune.test.toml) checks JSON, addition and division by zero on four routes without launching children.
+The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and four libraries for Luve (`json`, `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) checks JSON, addition and division by zero on four routes without launching children.
 
 With v0.11.0, append `--case sum` or `--case stop` to the `project test` command above. [CI](.github/workflows/check.yml) checks the sum, output before division by zero and stop location on all four routes. The JSON code uses `str::slice` from the development compiler.
 
@@ -37,13 +37,13 @@ From the Paletta checkout choose one setup below. Supply trusted absolute paths 
 
 ```powershell
 New-Item -ItemType Directory target/empty
-$pin = "06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8"
+$pin = "eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986"
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
 ```
 
 ```sh
 mkdir -p target/empty
-pin=06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8
+pin=eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
 ```
 
@@ -66,6 +66,19 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 | stop | Matched reason, NodeId and the half-open UTF-8 byte range of the stopping expression. |
 
 Omit the record filename for stdout only. Record creation is exclusive. Replay requires the same plan, source and compiler. The v2 record contains their SHA-256 values, verdicts, output lengths and stop sites. Keep the original text and paths locally. Review hashes before sharing. Use the [previous version](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375) for Python v1 records.
+
+## Read CPU and kernel observations
+
+1. Create an empty `target/rom`. Copy the [plan](examples/cisa/plan.json) there and save [Cisa’s cpu.ceru](https://github.com/Cerune-Lang/Cisa/blob/6ee672a9bb2fa57e00bf0363f7479b25648f3a4d/src/cpu.ceru) as `program.ceru` with LF endings.
+2. Use the configuration above. The 17-word ROM pops 20 and 10, then computes 12 with nested calls. Paletta checks all nine bytes including line endings on four routes.
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target/rom --process-config target/process.json -- verify plan.json cisa program.record.json
+```
+
+The [evidence library](lib/evidence.ceru) checks saved records offline. `cisa` compares the complete v2 record with the success result for this plan and a compiler SHA-256 supplied by the operator. `boot_iso` checks the machine, entry, arrival and expected ELF SHA-256 in `liseos.entry.json` from the [LiseOS boot test](https://github.com/Cerune-Lang/LiseOS/tree/63922ec2eedc7366c790da0e1c22a2eecc9a049e) and returns the ISO SHA-256.
+
+Confirm the origin of the records using a trusted CI run or a local build. To execute the reviewed Cisa example again, replace `verify` with `replay` above.
 
 ## Add a case
 

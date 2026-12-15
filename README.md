@@ -28,7 +28,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・加算・ゼロ除算を各4経路で照合します。
+[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・加算・ゼロ除算を各4経路で照合します。
 
 配布版 v0.11.0 で試す場合は、上の `project test` の末尾に `--case sum` または `--case stop` を付けます。[CI](.github/workflows/check.yml) でも、加算結果とゼロ除算までの出力・停止位置を4経路で照合します。JSON の処理に使う `str::slice` は開発版に含まれます。
 
@@ -38,13 +38,13 @@ Paletta のディレクトリで設定用のフォルダと子プロセス用の
 
 ```powershell
 New-Item -ItemType Directory target/empty
-$pin = "06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8"
+$pin = "eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986"
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
 ```
 
 ```sh
 mkdir -p target/empty
-pin=06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8
+pin=eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
 ```
 
@@ -67,6 +67,19 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 | stop | 一致した診断の理由、NodeId、元の UTF-8 の開始位置と末尾の次の位置。 |
 
 記録名を省くと標準出力だけで確認できます。記録は新規作成で、再現には同じ計画とソース、コンパイラが必要です。v2 は各 SHA-256、判定、出力量、停止位置を記録します。本文や実行パスは手元に残し、共有前にハッシュも確認してください。旧 Python 版の記録を使う場合は[当時の版](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375)を使います。
+
+## 仮想 CPU とカーネルの記録を読む
+
+1. 空の `target/rom` に[計画](examples/cisa/plan.json)を置き、[Cisa の cpu.ceru](https://github.com/Cerune-Lang/Cisa/blob/6ee672a9bb2fa57e00bf0363f7479b25648f3a4d/src/cpu.ceru) を LF のまま `program.ceru` として保存します。
+2. 上で用意した設定を使って次を実行します。Cisa の17命令の ROM はスタックから 20、10 を取り出し、入れ子の呼出しで 12 を計算します。4経路で改行を含む9バイトを照合します。
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target/rom --process-config target/process.json -- verify plan.json cisa program.record.json
+```
+
+[記録を読むライブラリ](lib/evidence.ceru)の `cisa` は、指定したコンパイラの SHA-256 とこの計画から作った成功時の記録を、保存した v2 全文と照合します。`boot_iso` は [LiseOS の起動試験](https://github.com/Cerune-Lang/LiseOS/tree/63922ec2eedc7366c790da0e1c22a2eecc9a049e)の `liseos.entry.json` で機種、入口、到達結果、指定した ELF の SHA-256 を確認して ISO の SHA-256 を返します。
+
+どちらも手元の記録を読みます。実行元は信頼できる CI の実行番号などで確認してください。再実行する場合は上の `verify` を `replay` に変えます。対象はレビューした Cisa のみです。
 
 ## 作例を加える
 

@@ -1,0 +1,63 @@
+// Format v2 rows once for the live run and the offline comparison.
+import "json.ceru" as j;
+
+pub fn header(name: string, plan: string, source: string, compiler: string) -> string {
+    return j::join(array_copy(["{\"schema\":\"paletta-record-v2\",\"case\":", j::quote(name), ",\"plan_sha256\":", j::quote(plan), ",\"source_sha256\":", j::quote(source), ",\"compiler_sha256\":", j::quote(compiler), ",\"limits\":{\"timeout_ms\":5000,\"output_bytes\":65536}"]));
+}
+
+pub fn row(route: string, length: i64) -> string {
+    return j::join(array_copy(["{\"route\":", j::quote(route), ",\"stdout_bytes\":", j::decimal(length)]));
+}
+
+pub fn outcome(exit: i64, matched: bool, same: bool, stop: string) -> string {
+    mut state: string = "mismatch";
+    if matched {
+        state = "matched";
+    }
+    return j::join(array_copy([",\"exit\":", j::decimal(exit), ",\"status\":", j::quote(state), ",\"stdout_matches\":", j::boolean(same), ",\"stop\":", stop, "}"]));
+}
+
+pub fn finish(identity: string, rows: string, agree: bool, passed: bool) -> string {
+    return j::join(array_copy([identity, ",\"routes\":", rows, "],\"agreement\":", j::boolean(agree), ",\"passed\":", j::boolean(passed), "}"]));
+}
+
+fn digest(s: string) -> bool {
+    if byte_len(s) != 64 { return false; }
+    for (mut i: i64 = 0; i < 64; i = i + 1) {
+        b: = s[i];
+        if (b < 48u8 || b > 57u8) && (b < 97u8 || b > 102u8) { return false; }
+    }
+    return true;
+}
+
+// Compare the entire canonical success record, including order and byte counts.
+pub fn normal(record: string, name: string, plan: string, source: string, compiler: string, length: i64) -> bool {
+    if !digest(plan) || !digest(source) || !digest(compiler) || length < 0 || length > 65536 {
+        return false;
+    }
+    routes: [string; 4] = ["hir", "mir", "ssa", "vm"];
+    mut rows: string = "[";
+    for (mut i: i64 = 0; i < 4; i = i + 1) {
+        if i > 0 { rows = concat(rows, ","); }
+        rows = j::join(array_copy([rows, row(routes[i], length), outcome(0, true, true, "null")]));
+    }
+    return record == finish(header(name, plan, source, compiler), rows, true, true);
+}
+
+// The reviewed Cisa ROM prints "20\n10\n12\n".
+pub fn cisa(record: string, compiler: string) -> bool {
+    return normal(record, "cisa", "752c2d34a1411ea6b291ea8c8b36a739507cc90ff46da50fb98f6f6f225e0ab6", "e73f7452976e0352c5dce7a71b4a4d31177599c5b9487d16192b1289d614e0e8", compiler, 9);
+}
+
+// The caller supplies the approved ELF digest independently of the report.
+// Return only the ISO digest, never guest output or debugger messages.
+pub fn boot_iso(record: string, elf: string) -> string {
+    if !digest(elf) || byte_len(record) > 512 { return ""; }
+    report: = j::object(record);
+    if !report.valid || array_len(report.names) != 6 || j::field(report, "schema") != "liseos-entry-v1" || j::field(report, "machine") != "x86_64-q35" || j::field(report, "entry") != "main" || j::raw(report, "reached") != "true" || j::field(report, "elf_sha256") != elf {
+        return "";
+    }
+    iso: = j::field(report, "iso_sha256");
+    if !digest(iso) { return ""; }
+    return iso;
+}

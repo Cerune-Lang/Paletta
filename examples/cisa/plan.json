@@ -1,0 +1,10 @@
+{
+  "schema": "paletta-plan-v1",
+  "cases": {
+    "cisa": {
+      "source": "program.ceru",
+      "sha256": "e73f7452976e0352c5dce7a71b4a4d31177599c5b9487d16192b1289d614e0e8",
+      "stdout": "20\n10\n12\n"
+    }
+  }
+}

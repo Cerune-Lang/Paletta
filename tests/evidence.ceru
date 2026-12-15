@@ -1,0 +1,17 @@
+import "../lib/evidence.ceru" as evidence;
+import "../lib/json.ceru" as j;
+
+fn main() -> void {
+    a: = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    b: = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    cpu: = "{\"schema\":\"paletta-record-v2\",\"case\":\"cisa\",\"plan_sha256\":\"752c2d34a1411ea6b291ea8c8b36a739507cc90ff46da50fb98f6f6f225e0ab6\",\"source_sha256\":\"e73f7452976e0352c5dce7a71b4a4d31177599c5b9487d16192b1289d614e0e8\",\"compiler_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"limits\":{\"timeout_ms\":5000,\"output_bytes\":65536},\"routes\":[{\"route\":\"hir\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null},{\"route\":\"mir\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null},{\"route\":\"ssa\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null},{\"route\":\"vm\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null}],\"agreement\":true,\"passed\":true}";
+    if !evidence::cisa(cpu, a) || evidence::cisa(cpu, b) || evidence::cisa(concat(cpu, "x"), a) { return; }
+    if evidence::normal(cpu, "cisa", "752c2d34a1411ea6b291ea8c8b36a739507cc90ff46da50fb98f6f6f225e0ab6", "e73f7452976e0352c5dce7a71b4a4d31177599c5b9487d16192b1289d614e0e8", a, 8) { return; }
+    guest: = "{\"schema\":\"liseos-entry-v1\",\"machine\":\"x86_64-q35\",\"entry\":\"main\",\"reached\":true,\"elf_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"iso_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}";
+    if evidence::boot_iso(guest, a) != b || evidence::boot_iso(guest, b) != "" { return; }
+    start: = j::part(guest, 0, byte_len(guest) - 1);
+    if evidence::boot_iso(concat(start, ",\"reached\":true}"), a) != "" { return; }
+    if evidence::boot_iso(concat(start, ",\"log\":\"private\"}"), a) != "" { return; }
+    if evidence::boot_iso("{\"schema\":\"liseos-entry-v1\",\"machine\":\"x86_64-q35\",\"entry\":\"main\",\"reached\":false,\"elf_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"iso_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}", a) != "" { return; }
+    print("ok");
+}

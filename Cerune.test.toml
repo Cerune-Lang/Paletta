@@ -21,3 +21,10 @@ routes = ["hir", "mir", "ssa", "vm"]
 termination = "runtime-stop"
 stdout = "海\n"
 stop = { family = "runtime-v1", code = "division-by-zero", source = "examples/stop.ceru", line = 4, column = 11 }
+
+[tests.evidence]
+target = "evidence-test"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.evidence.expect]
+termination = "normal"
+stdout = "ok\n"
