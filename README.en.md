@@ -29,6 +29,8 @@ cerune project plan paletta --manifest Cerune.toml --route vm
 
 The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and three libraries for Luve (`json`, `plan`, `verify`). The [test plan](Cerune.test.toml) checks JSON, addition and division by zero on four routes without launching children.
 
+With v0.11.0, append `--case sum` or `--case stop` to the `project test` command above. [CI](.github/workflows/check.yml) checks the sum, output before division by zero and stop location on all four routes. The JSON code uses `str::slice` from the development compiler.
+
 Review the [file and process permissions](Cerune.permissions.toml) and compare the SHA-256 reported by `project plan` with the value below. After editing permissions, review the requested names before updating the digest.
 
 From the Paletta checkout choose one setup below. Supply trusted absolute paths and a dedicated empty working directory.
