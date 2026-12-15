@@ -1,0 +1,23 @@
+schema = 1
+
+[tests.json]
+target = "json-test"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.json.expect]
+termination = "normal"
+stdout = "true\ntrue\ntrue\ntrue\ntrue\n"
+
+[tests.sum]
+target = "sum"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.sum.expect]
+termination = "normal"
+stdout = "16\n"
+
+[tests.stop]
+target = "stop"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.stop.expect]
+termination = "runtime-stop"
+stdout = "海\n"
+stop = { family = "runtime-v1", code = "division-by-zero", source = "examples/stop.ceru", line = 4, column = 11 }

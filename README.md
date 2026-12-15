@@ -20,26 +20,40 @@ Windows x64 または Linux x64 を使います。標準入力からのソース
 cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
 ```
 
+## プロジェクトを確認する
+
+```sh
+cerune project check --manifest Cerune.toml --allow-read . --sources
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read .
+cerune project plan paletta --manifest Cerune.toml --route vm
+```
+
+[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・加算・ゼロ除算を各4経路で照合します。
+
+次の例では、[読取り・新規作成・起動の許可](Cerune.permissions.toml) を確認してから、`project plan` が表示した SHA-256 を使います。以下の値は同梱版です。変更したときは許可する名前を確認して値を更新してください。
+
 Paletta のディレクトリで設定用のフォルダと子プロセス用の空フォルダを作り、下のどちらかを実行します。各パスは信頼できる実際の絶対パスに置き換えます。
 
 ```powershell
 New-Item -ItemType Directory target/empty
-cerune run-vm configure.ceru --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
+$pin = "06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8"
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
 ```
 
 ```sh
 mkdir -p target/empty
-cerune run-vm configure.ceru --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
+pin=06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
 ```
 
-[設定プログラム](configure.ceru) は target/process.json を新規作成します。登録する実行先は compiler の1件です。Linux では同じコミットの supervisor を使います。メモリ制限が効かない環境では子の起動を拒否します。Windows 上で Linux を試す場合は WSL 2 を選びます。
+[設定プログラム](src/configure.ceru) は target/process.json を新規作成します。登録する実行先は compiler の1件です。Linux では同じコミットの supervisor を使います。メモリ制限が効かない環境では子の起動を拒否します。Windows 上で Linux を試す場合は WSL 2 を選びます。
 
 ## 4経路を試す
 
 ```sh
-cerune run-vm paletta.ceru --file-root examples --process-config target/process.json -- list plan.json
-cerune run-vm paletta.ceru --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
-cerune run-vm paletta.ceru --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- list plan.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
 ```
 
 [stop.ceru](examples/stop.ceru) は「海」と改行の4バイトを出力し、5 / n でゼロ除算を起こします。4経路ともその式で停止し、先行出力、理由、NodeId を含む診断が一致すると合格です。[sum](examples/sum.ceru) の期待値は16と改行です。
@@ -56,7 +70,8 @@ cerune run-vm paletta.ceru --file-root examples --process-config target/process.
 
 1. [計画](examples/plan.json) と同じ場所に、64 KiB 以内の単一ファイルを置きます。名前は英小文字で始め、英小文字・数字・ハイフン・下線を使います。拡張子は .ceru です。
 2. 内容を審査し、ファイルの SHA-256 を小文字で登録します。改行も含めた期待出力と、停止を期待する場合は理由と1か所だけに現れる式を登録します。最大64件です。
-3. [Luve](https://github.com/Cerune-Lang/Luve) でも同じ計画を指定し、paletta_verify から名前で試せます。
+3. `[run.paletta]` の `file-read` に追加した入力・再現用の記録名、`file-create` に新規の記録名を登録し、変更後の許可を確認します。
+4. [Luve](https://github.com/Cerune-Lang/Luve) でも同じ計画を指定し、paletta_verify から名前で試せます。
 
 [実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。接続の許可は空で、プログラムの標準入力は EOF です。初版はコメントを含めて import のある作例を拒否します。各回の上限は5秒、出力は標準出力と標準エラーの合計64 KiBで判定します。取得自体は各64 KiBまでです。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を512 MiBに制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
 

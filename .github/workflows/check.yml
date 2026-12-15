@@ -28,6 +28,8 @@ jobs:
       - name: Check the sample against the published kit
         shell: pwsh
         run: |
+          cerune project list --manifest Cerune.toml
+          if ($LASTEXITCODE) { throw "manifest" }
           if ((cerune run-vm examples/sum.ceru) -ne '16' -or $LASTEXITCODE) { throw "unexpected sum" }
       # The published kit predates --source-stdin and process memory limits.
       - uses: actions/checkout@v6
@@ -39,42 +41,48 @@ jobs:
       - name: Build the pinned compiler and supervisor
         working-directory: target/compiler
         run: cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
+      - name: Validate targets and run the four-route test plan
+        shell: pwsh
+        run: |
+          $exe = if ($IsWindows) { "cerune.exe" } else { "cerune" }
+          $ce = (Resolve-Path "target/compiler/target/release/$exe").Path
+          & $ce project check --manifest Cerune.toml --allow-read . --sources
+          if ($LASTEXITCODE) { throw "project check" }
+          & $ce project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read .
+          if ($LASTEXITCODE) { throw "project test" }
+          & $ce project plan paletta --manifest Cerune.toml --route vm
+          if ($LASTEXITCODE) { throw "project plan" }
+          "CERUNE_BIN=$ce" >> $env:GITHUB_ENV
       - name: Prepare the registered compiler
         shell: pwsh
         run: |
           $bin = (Resolve-Path target/compiler/target/release).Path
           $empty = (New-Item -ItemType Directory target/empty).FullName
+          $ce = $env:CERUNE_BIN
+          $config = @('project','run','configure','--manifest','Cerune.toml','--allow-read','.','--route','vm',
+                      '--permissions-sha256','06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8','--file-root','target','--')
           if ($IsWindows) {
-            $ce = Join-Path $bin cerune.exe
-            & $ce run-vm configure.ceru --file-root target -- windows $ce $empty
+            & $ce @config windows $ce $empty
           } else {
-            $ce = Join-Path $bin cerune
-            & $ce run-vm configure.ceru --file-root target -- linux $ce $empty "$bin/examples/subprocess_linux_supervisor"
+            & $ce @config linux $ce $empty "$bin/examples/subprocess_linux_supervisor"
           }
           if ($LASTEXITCODE -or !(Test-Path target/process.json)) { throw "configuration failed" }
-          "CERUNE_BIN=$ce" >> $env:GITHUB_ENV
-      - name: Check JSON, verdicts, record and replay
+      - name: Compare live children and replay the record
         shell: pwsh
         run: |
           $ce = $env:CERUNE_BIN
-          foreach ($route in 'run','run-mir','ssa','run-vm') {
-            $flags = @()
-            $mode = $route
-            if ($route -eq 'ssa') { $mode = 'run-mir'; $flags = @('--ssa') }
-            $a = & $ce $mode tests/json.ceru @flags
-            if ($LASTEXITCODE -or ($a -join ',') -ne 'true,true,true,true,true') { throw "$route JSON" }
-            $b = & $ce $mode tests/verify.ceru @flags --file-root examples --process-config target/process.json
-            if ($LASTEXITCODE -or $b -ne 'ok') { throw "$route comparison" }
+          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8',
+                      '--process-config','target/process.json')
+          foreach ($route in 'hir','mir','ssa','vm') {
+            $out = & $ce project run check-replay @common --route $route --file-root examples
+            if ($LASTEXITCODE -or $out -ne 'ok') { throw "$route comparison" }
           }
-          $common = @('run-vm','paletta.ceru','--file-root','examples','--process-config','target/process.json','--')
-          $record = & $ce @common verify plan.json stop stop.record.json
+          $app = @('project','run','paletta') + $common + @('--route','vm','--file-root','examples','--')
+          $record = & $ce @app verify plan.json stop stop.record.json
           if ($LASTEXITCODE -or !($record | ConvertFrom-Json).passed) { throw "verify" }
-          $replay = & $ce @common replay plan.json stop stop.record.json
+          $replay = & $ce @app replay plan.json stop stop.record.json
           if ($LASTEXITCODE -or $record -cne $replay) { throw "replay" }
-      - name: Reject wrong results and incomplete operations
-        shell: pwsh
-        run: |
           foreach ($case in 'wrong','site','reason','output-limit','timeout') {
-            $result = & $env:CERUNE_BIN run-vm tests/rejections.ceru --file-root tests/data --process-config target/process.json -- $case
+            $result = & $ce project run check-rejection @common --route vm --file-root tests/data -- $case
             if ($LASTEXITCODE -or $result -ne 'ok') { throw "$case failed" }
           }

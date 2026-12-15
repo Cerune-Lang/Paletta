@@ -3,12 +3,12 @@
   "cases": {
     "sum": {
       "source": "sum.ceru",
-      "sha256": "20259c0e5b9060998c45bd59259e638332eff8e4b7c1174ed9c720390308a6cd",
+      "sha256": "30ed4973205ff1c4f8573672b04354e40409a8f1f1ee40352f2508a5a37068b7",
       "stdout": "16\n"
     },
     "stop": {
       "source": "stop.ceru",
-      "sha256": "ac4b9fb38420d773a3d3e309023aaac475579e8856ac5f8add1a345ff8df95e1",
+      "sha256": "055759f4e0f442132e9a431765ce840aa0ef30edbba256ce0f2660cb31085e6c",
       "stdout": "海\n",
       "stop": {
         "code": "division-by-zero",

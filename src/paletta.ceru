@@ -1,7 +1,7 @@
 import "std:env" as env;
 import "std:fs" as fs;
-import "lib/plan.ceru" as plan;
-import "lib/verify.ceru" as run;
+import "../lib/plan.ceru" as plan;
+import "../lib/verify.ceru" as run;
 
 fn arg(i: i64) -> string {
     env::Argument::Value { text: s } = env::arg(i) else {

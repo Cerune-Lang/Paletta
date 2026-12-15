@@ -19,26 +19,40 @@ Use Windows x64 or Linux x64. Build the [development compiler](https://github.co
 cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
 ```
 
+## Inspect the project
+
+```sh
+cerune project check --manifest Cerune.toml --allow-read . --sources
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read .
+cerune project plan paletta --manifest Cerune.toml --route vm
+```
+
+The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and three libraries for Luve (`json`, `plan`, `verify`). The [test plan](Cerune.test.toml) checks JSON, addition and division by zero on four routes without launching children.
+
+Review the [file and process permissions](Cerune.permissions.toml) and compare the SHA-256 reported by `project plan` with the value below. After editing permissions, review the requested names before updating the digest.
+
 From the Paletta checkout choose one setup below. Supply trusted absolute paths and a dedicated empty working directory.
 
 ```powershell
 New-Item -ItemType Directory target/empty
-cerune run-vm configure.ceru --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
+$pin = "06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8"
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
 ```
 
 ```sh
 mkdir -p target/empty
-cerune run-vm configure.ceru --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
+pin=06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
 ```
 
-[configure.ceru](configure.ceru) creates target/process.json with one registration named compiler. Use the matching Linux supervisor. A failed memory enforcement probe prevents launch. For Linux on Windows use WSL 2.
+[configure.ceru](src/configure.ceru) creates target/process.json with one registration named compiler. Use the matching Linux supervisor. A failed memory enforcement probe prevents launch. For Linux on Windows use WSL 2.
 
 ## Compare four routes
 
 ```sh
-cerune run-vm paletta.ceru --file-root examples --process-config target/process.json -- list plan.json
-cerune run-vm paletta.ceru --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
-cerune run-vm paletta.ceru --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- list plan.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
 ```
 
 [stop.ceru](examples/stop.ceru) prints 海 and a newline (four bytes), then divides by zero at 5 / n. Each route must stop there with that output and the same diagnostic including NodeId. [sum](examples/sum.ceru) expects 16 and a newline.
@@ -55,7 +69,8 @@ Omit the record filename for stdout only. Record creation is exclusive. Replay r
 
 1. Put a reviewed UTF-8 file of up to 64 KiB next to the [plan](examples/plan.json). Use a lowercase letter followed by lowercase letters, digits, hyphens or underscores and the .ceru extension.
 2. Register the lowercase SHA-256 and expected output including line endings. For expected stops add a reason and an expression occurring exactly once. A plan accepts up to 64 cases.
-3. [Luve](https://github.com/Cerune-Lang/Luve) can run a named case with paletta_verify using the same plan.
+3. Add each new input and replay filename to `file-read` under `[run.paletta]`. Add only new record names to `file-create`. Review the new digest.
+4. [Luve](https://github.com/Cerune-Lang/Luve) can run a named case with paletta_verify using the same plan.
 
 The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. Cases have EOF on stdin and no external grants. The first version rejects import even in comments. Each route gets five seconds. Both streams must total at most 64 KiB, with capture limited to 64 KiB per stream. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
 

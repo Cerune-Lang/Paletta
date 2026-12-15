@@ -1,7 +1,7 @@
 // Generate one explicit connection. The OS validates the executable and directory on use.
 import "std:env" as env;
 import "std:fs" as fs;
-import "lib/json.ceru" as j;
+import "../lib/json.ceru" as j;
 
 fn arg(i: i64) -> string {
     env::Argument::Value { text: s } = env::arg(i) else {

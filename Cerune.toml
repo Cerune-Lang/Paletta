@@ -1,0 +1,49 @@
+schema = 1
+
+[project]
+name = "paletta"
+run-permissions = true
+
+[sources]
+roots = ["src", "lib", "tests", "examples"]
+
+[targets.paletta]
+kind = "application"
+entry = "src/paletta.ceru"
+
+[targets.configure]
+kind = "application"
+entry = "src/configure.ceru"
+
+[targets.json]
+kind = "library"
+entry = "lib/json.ceru"
+
+[targets.plan]
+kind = "library"
+entry = "lib/plan.ceru"
+
+[targets.verify]
+kind = "library"
+entry = "lib/verify.ceru"
+
+[targets.json-test]
+kind = "test"
+entry = "tests/json.ceru"
+
+[targets.sum]
+kind = "test"
+entry = "examples/sum.ceru"
+
+[targets.stop]
+kind = "test"
+entry = "examples/stop.ceru"
+
+# Live checks require an explicit file root and compiler registration.
+[targets.check-replay]
+kind = "application"
+entry = "tests/verify.ceru"
+
+[targets.check-rejection]
+kind = "application"
+entry = "tests/rejections.ceru"
