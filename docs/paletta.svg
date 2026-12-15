@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="580" height="136" viewBox="0 0 580 136" role="img" aria-labelledby="title">
+  <title id="title">Paletta</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#b8e4f8"/><stop offset=".55" stop-color="#e7f8ff"/><stop offset="1" stop-color="#effaff"/>
+    </linearGradient>
+    <linearGradient id="ink" x1=".1" y1=".9" x2=".8" y2=".1">
+      <stop stop-color="#226bc1"/><stop offset="1" stop-color="#59cee8"/>
+    </linearGradient>
+    <clipPath id="panel"><rect width="580" height="136" rx="25"/></clipPath>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="580" height="136" fill="url(#sky)"/>
+    <g fill="#fff" fill-opacity=".35" stroke="white" stroke-width="1.5">
+      <circle cx="550" cy="15" r="105"/><circle cx="605" cy="144" r="123"/>
+      <path d="M350 143Q485 125 541 -13H600V143Z"/>
+    </g>
+    <g transform="translate(82 68)">
+      <g fill="url(#ink)" fill-opacity=".63" stroke="#ffffff" stroke-width="1.4">
+        <ellipse cy="-17" rx="21" ry="30"/><ellipse cx="17" rx="30" ry="21"/>
+        <ellipse cy="17" rx="21" ry="30"/><ellipse cx="-17" rx="30" ry="21"/>
+      </g>
+      <circle r="8" fill="white"/>
+    </g>
+    <text x="159" y="88" fill="#163f68" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="58" font-weight="600" letter-spacing="1">Paletta</text>
+  </g>
+</svg>
