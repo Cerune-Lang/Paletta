@@ -1,0 +1,173 @@
+import "json.ceru" as j;
+import "plan.ceru" as plan;
+import "std:string" as str;
+import "std:process" as p;
+import "std:process::run" as child;
+
+// The helper binary and all four route names are fixed by the operator and this file.
+fn args(route: string) -> [string] {
+    if route == "ssa" {
+        return array_copy(["run-mir", "--source-stdin", "--ssa", "--diagnostic-format", "runtime-v1"]);
+    }
+    mut command: string = "run";
+    if route == "mir" {
+        command = "run-mir";
+    }
+    if route == "vm" {
+        command = "run-vm";
+    }
+    return array_copy([command, "--source-stdin", "--diagnostic-format", "runtime-v1"]);
+}
+
+fn invoke(source: string, route: string) -> p::Outcome {
+    return child::run(p::Request { target: "compiler", arguments: args(route), stdin: str::to_bytes(source), stdout_limit: 65536, stderr_limit: 65536, timeout_ms: 5000, });
+}
+
+fn text(bytes: [u8]) -> string {
+    match str::try_from_utf8(bytes) {
+        str::FromUtf8::Ok { text: s } => {
+            return s;
+        },
+        str::FromUtf8::Invalid { offset: at } => {
+            return "";
+        },
+    }
+}
+
+fn failure(code: p::FailureCode) -> string {
+    p::FailureCode::Timeout {} = code else {
+        p::FailureCode::OutputLimit {} = code else {
+            return "process-error";
+        };
+        return "output-limit";
+    };
+    return "timeout";
+}
+
+fn interrupted(report: p::Report) -> string {
+    match report.failure {
+        p::Failure::None {} => {
+            return "incomplete";
+        },
+        p::Failure::Reason { code: code, phase: phase } => {
+            return failure(code);
+        },
+    }
+}
+
+// Keep only the NodeId from an exact, single-line runtime-v1 diagnostic.
+// The diagnostic must contain the complete expected reason and byte span.
+fn node_id(item: plan::Case, error: string) -> string {
+    if item.reason == "" {
+        return "";
+    }
+    prefix: = j::join(array_copy(["cerune: runtime-v1 code=", item.reason, " node="]));
+    suffix: = j::join(array_copy([" bytes=", j::decimal(item.start), "..", j::decimal(item.end), "\n"]));
+    if !str::starts_with(error, prefix) || !str::ends_with(error, suffix) {
+        return "";
+    }
+    id: = j::part(error, byte_len(prefix), byte_len(error) - byte_len(suffix));
+    if byte_len(id) > 10 || (byte_len(id) > 1 && id[0] == 48u8) {
+        return "";
+    }
+    for (mut i: i64 = 0; i < byte_len(id); i = i + 1) {
+        if id[i] < 48u8 || id[i] > 57u8 {
+            return "";
+        }
+    }
+    return id;
+}
+
+pub type Verdict {
+    passed: bool,
+    record: string
+}
+
+pub fn error(code: string) -> Verdict {
+    return Verdict { passed: false, record: concat(concat("{\"passed\":false,\"error\":", j::quote(code)), "}") };
+}
+
+fn describe_stop(item: plan::Case, id: string) -> string {
+    if id == "" {
+        return "null";
+    }
+    return j::join(array_copy(["{\"code\":", j::quote(item.reason), ",\"node\":", id, ",\"start\":", j::decimal(item.start), ",\"end\":", j::decimal(item.end), "}"]));
+}
+
+fn check(item: plan::Case, identity: string) -> Verdict {
+    routes: [string; 4] = ["hir", "mir", "ssa", "vm"];
+    mut first_exit: i64 = 0;
+    mut first_output: string = "";
+    mut first_error: string = "";
+    mut agree: bool = true;
+    mut ok: bool = true;
+    mut rows: string = "[";
+    for (mut i: i64 = 0; i < 4; i = i + 1) {
+        route: = routes[i];
+        actual: = invoke(item.source, route);
+        exit: = plan::exited(actual.report);
+        length: = array_len(actual.stdout);
+        if i > 0 {
+            rows = concat(rows, ",");
+        }
+        rows = j::join(array_copy([rows, "{\"route\":", j::quote(route), ",\"stdout_bytes\":", j::decimal(length)]));
+        if exit < 0 || length + array_len(actual.stderr) > 65536 {
+            mut status: string = interrupted(actual.report);
+            if length + array_len(actual.stderr) > 65536 {
+                status = "output-limit";
+            }
+            return Verdict { passed: false, record: j::join(array_copy([identity, ",\"routes\":", rows, ",\"status\":", j::quote(status), "}],\"agreement\":null,\"passed\":false}"])) };
+        }
+        out: = text(actual.stdout);
+        err: = text(actual.stderr);
+        if byte_len(out) != length || byte_len(err) != array_len(actual.stderr) {
+            return error("invalid-child-utf8");
+        }
+        if i == 0 {
+            first_exit = exit;
+            first_output = out;
+            first_error = err;
+        } else {
+            agree = agree && exit == first_exit && out == first_output && err == first_error;
+        }
+        id: = node_id(item, err);
+        same: = item.output == out;
+        matched: = same && ((item.reason == "" && exit == 0 && err == "") || (exit == 1 && id != ""));
+        ok = ok && matched;
+        mut state: string = "mismatch";
+        if matched {
+            state = "matched";
+        }
+        rows = j::join(array_copy([rows, ",\"exit\":", j::decimal(exit), ",\"status\":", j::quote(state), ",\"stdout_matches\":", j::boolean(same), ",\"stop\":", describe_stop(item, id), "}"]));
+    }
+    return Verdict { passed: ok && agree, record: j::join(array_copy([identity, ",\"routes\":", rows, "],\"agreement\":", j::boolean(agree), ",\"passed\":", j::boolean(ok && agree), "}"])) };
+}
+
+// A record is evidence only. It never chooses a name, compiler, connection or argument.
+pub fn verify(book: plan::Plan, name: string, replay: string) -> Verdict {
+    if book.compiler == "" {
+        return error("invalid-plan");
+    }
+    for (i: i64, item: plan::Case in borrow book.cases) {
+        if name != item.name {
+            continue;
+        }
+        identity: = j::join(array_copy(["{\"schema\":\"paletta-record-v2\",\"case\":", j::quote(name), ",\"plan_sha256\":", j::quote(book.hash), ",\"source_sha256\":", j::quote(item.sha), ",\"compiler_sha256\":", j::quote(book.compiler), ",\"limits\":{\"timeout_ms\":5000,\"output_bytes\":65536}"]));
+        if replay != "" && (!str::starts_with(replay, concat(identity, ",\"routes\":[")) || !str::ends_with(replay, ",\"passed\":true}")) {
+            return error("replay-input");
+        }
+        current: = plan::fingerprint();
+        if current == "" {
+            return error("compiler-unavailable");
+        }
+        if current != book.compiler {
+            return error("compiler-changed");
+        }
+        result: = check(item, identity);
+        if replay != "" && result.record != replay {
+            return error("replay-differed");
+        }
+        return result;
+    }
+    return error("unknown-case");
+}

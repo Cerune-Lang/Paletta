@@ -1,0 +1,37 @@
+import "../lib/json.ceru" as json;
+import "../lib/plan.ceru" as plan;
+import "../lib/verify.ceru" as harness;
+
+fn main() -> void {
+    p: = plan::load("plan.json");
+    if plan::list(p) != "[\"sum\",\"stop\"]" {
+        print("plan");
+        return;
+    }
+    for (i: i64, example: plan::Case in borrow p.cases) {
+        first: = harness::verify(p, example.name, "");
+        if !first.passed || !json::valid(first.record) {
+            print("verify");
+            return;
+        }
+        again: = harness::verify(p, example.name, first.record);
+        if !again.passed || first.record != again.record {
+            print("replay");
+            return;
+        }
+    }
+    sample: = p.cases[1];
+    if json::part(sample.source, sample.start, sample.end) != "5 / n" {
+        print("position");
+        return;
+    }
+    if !json::valid(harness::verify(p, "../sum", "").record) {
+        print("rejection");
+        return;
+    }
+    if harness::verify(p, "sum", "{}").passed || harness::verify(p, "Sum", "").passed {
+        print("unapproved");
+        return;
+    }
+    print("ok");
+}

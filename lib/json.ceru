@@ -1,0 +1,388 @@
+// JSON strings and object fields shared by the plan reader and stdio clients.
+// Keep raw value spellings (including JSON-RPC ids) until the caller chooses a type.
+import "std:string" as str;
+import "std:option" as opt;
+
+pub fn part(s: string, lo: i64, hi: i64) -> string {
+    match str::slice(s, lo, hi) {
+        opt::Option::<string>::Some { value: text } => {
+            return text;
+        },
+        opt::Option::<string>::None {} => {
+            return "";
+        },
+    }
+}
+
+pub fn decimal(value: i64) -> string {
+    digits: string = "0123456789";
+    mut n: i64 = value;
+    mut text: string = "";
+    while n >= 10 {
+        d: = n % 10;
+        text = concat(part(digits, d, d + 1), text);
+        n = n / 10;
+    }
+    return concat(part(digits, n, n + 1), text);
+}
+
+fn at(s: string, i: i64) -> u8 {
+    if i < 0 || i >= byte_len(s) {
+        return 0u8;
+    }
+    return s[i];
+}
+
+fn ws(s: string, start: i64) -> i64 {
+    mut i: i64 = start;
+    while i < byte_len(s) {
+        b: = s[i];
+        if b != 32u8 && b != 9u8 && b != 10u8 && b != 13u8 {
+            break;
+        }
+        i = i + 1;
+    }
+    return i;
+}
+
+fn hex4(s: string, start: i64) -> i64 {
+    mut n: i64 = 0;
+    for (mut i: i64 = start; i < start + 4; i = i + 1) {
+        c: = i64(at(s, i));
+        n = n * 16;
+        if c >= 48 && c <= 57 {
+            n = n + (c - 48);
+        } else if c >= 65 && c <= 70 {
+            n = n + (c - 55);
+        } else if c >= 97 && c <= 102 {
+            n = n + (c - 87);
+        } else {
+            return -1;
+        }
+    }
+    return n;
+}
+
+type Token {
+    end: i64,
+    text: string
+}
+
+fn read_string(s: string, start: i64) -> Token {
+    bad: = Token { end: -1, text: "" };
+    if at(s, start) != 34u8 {
+        return bad;
+    }
+    mut i: i64 = start + 1;
+    while i < byte_len(s) && s[i] >= 32u8 && s[i] != 92u8 {
+        if s[i] == 34u8 {
+            return Token { end: i + 1, text: part(s, start + 1, i) };
+        }
+        i = i + 1;
+    }
+    if at(s, i) != 92u8 {
+        return bad;
+    }
+    // A decoded UTF-8 scalar never needs more bytes than its JSON escape.
+    mut data: [u8] = array_repeat::<u8>(0u8, byte_len(s) - start);
+    mut n: i64 = 0;
+    i = start + 1;
+    while i < byte_len(s) {
+        b: = s[i];
+        i = i + 1;
+        if b < 32u8 {
+            return bad;
+        }
+        if b == 34u8 {
+            return Token { end: i, text: str::from_utf8(array_copy_range(data, 0, n)) };
+        }
+        if b != 92u8 {
+            data[n] = b;
+            n = n + 1;
+            continue;
+        }
+        c: = at(s, i);
+        i = i + 1;
+        if c == 34u8 || c == 92u8 || c == 47u8 {
+            data[n] = c;
+        } else if c == 98u8 {
+            data[n] = 8u8;
+        } else if c == 102u8 {
+            data[n] = 12u8;
+        } else if c == 110u8 {
+            data[n] = 10u8;
+        } else if c == 114u8 {
+            data[n] = 13u8;
+        } else if c == 116u8 {
+            data[n] = 9u8;
+        } else if c == 117u8 {
+            mut cp: i64 = hex4(s, i);
+            i = i + 4;
+            if cp < 0 || (cp >= 56320 && cp <= 57343) {
+                return bad;
+            }
+            if cp >= 55296 && cp < 56320 {
+                if at(s, i) != 92u8 || at(s, i + 1) != 117u8 {
+                    return bad;
+                }
+                low: = hex4(s, i + 2);
+                if low < 56320 || low > 57343 {
+                    return bad;
+                }
+                cp = 65536 + (cp - 55296) * 1024 + (low - 56320);
+                i = i + 6;
+            }
+            if cp < 128 {
+                data[n] = u8(cp);
+            } else {
+                if cp >= 65536 {
+                    data[n] = u8(240 + cp / 262144);
+                    data[n + 1] = u8(128 + cp / 4096 % 64);
+                    n = n + 2;
+                } else if cp >= 2048 {
+                    data[n] = u8(224 + cp / 4096);
+                    n = n + 1;
+                }
+                if cp >= 2048 {
+                    data[n] = u8(128 + cp / 64 % 64);
+                } else {
+                    data[n] = u8(192 + cp / 64);
+                }
+                n = n + 1;
+                data[n] = u8(128 + cp % 64);
+            }
+        } else {
+            return bad;
+        }
+        n = n + 1;
+    }
+    return bad;
+}
+
+// The caller can distinguish an empty JSON string from a missing field via raw().
+pub fn decode(s: string) -> string {
+    token: = read_string(s, 0);
+    if token.end != byte_len(s) {
+        return "";
+    }
+    return token.text;
+}
+
+pub fn quote(text: string) -> string {
+    hex: string = "0123456789abcdef";
+    mut data: [u8] = array_repeat::<u8>(0u8, byte_len(text) * 6 + 2);
+    data[0] = 34u8;
+    mut n: i64 = 1;
+    for (mut i: i64 = 0; i < byte_len(text); i = i + 1) {
+        b: = text[i];
+        if b < 32u8 {
+            data[n] = 92u8;
+            data[n + 1] = 117u8;
+            data[n + 2] = 48u8;
+            data[n + 3] = 48u8;
+            data[n + 4] = hex[i64(b) / 16];
+            data[n + 5] = hex[i64(b) % 16];
+            n = n + 6;
+        } else {
+            if b == 34u8 || b == 92u8 {
+                data[n] = 92u8;
+                n = n + 1;
+            }
+            data[n] = b;
+            n = n + 1;
+        }
+    }
+    data[n] = 34u8;
+    return str::from_utf8(array_copy_range(data, 0, n + 1));
+}
+
+fn digit(b: u8) -> bool {
+    return b >= 48u8 && b <= 57u8;
+}
+
+fn digits(s: string, start: i64) -> i64 {
+    mut n: i64 = start;
+    while digit(at(s, n)) {
+        n = n + 1;
+    }
+    return n;
+}
+
+fn number(s: string, start: i64) -> i64 {
+    mut i: i64 = start;
+    if at(s, i) == 45u8 {
+        i = i + 1;
+    }
+    if !digit(at(s, i)) {
+        return -1;
+    }
+    if s[i] == 48u8 {
+        i = i + 1;
+    } else {
+        i = digits(s, i);
+    }
+    if at(s, i) == 46u8 {
+        if !digit(at(s, i + 1)) {
+            return -1;
+        }
+        i = digits(s, i + 1);
+    }
+    if at(s, i) == 69u8 || at(s, i) == 101u8 {
+        i = i + 1;
+        if at(s, i) == 43u8 || at(s, i) == 45u8 {
+            i = i + 1;
+        }
+        if !digit(at(s, i)) {
+            return -1;
+        }
+        i = digits(s, i);
+    }
+    return i;
+}
+
+pub type Object {
+    valid: bool,
+    names: [string],
+    values: [string]
+}
+
+fn empty(ok: bool) -> Object {
+    return Object { valid: ok, names: array_repeat::<string>("", 0), values: array_repeat::<string>("", 0) };
+}
+
+fn scan(s: string, start: i64, depth: i64) -> i64 {
+    if depth > 16 {
+        return -1;
+    }
+    c: = at(s, start);
+    if c == 34u8 {
+        return read_string(s, start).end;
+    }
+    if c == 116u8 && part(s, start, start + 4) == "true" {
+        return start + 4;
+    }
+    if c == 102u8 && part(s, start, start + 5) == "false" {
+        return start + 5;
+    }
+    if c == 110u8 && part(s, start, start + 4) == "null" {
+        return start + 4;
+    }
+    if c != 123u8 && c != 91u8 {
+        return number(s, start);
+    }
+    close: u8 = c + 2u8;
+    mut i: i64 = ws(s, start + 1);
+    if at(s, i) == close {
+        return i + 1;
+    }
+    mut keys: [string] = array_repeat::<string>("", 0);
+    while i < byte_len(s) {
+        if c == 123u8 {
+            key: = read_string(s, i);
+            if key.end < 0 || array_len(keys) >= 64 {
+                return -1;
+            }
+            for (k: i64, name: string in borrow keys) {
+                if name == key.text {
+                    return -1;
+                }
+            }
+            keys = array_append(keys, key.text);
+            i = ws(s, key.end);
+            if at(s, i) != 58u8 {
+                return -1;
+            }
+            i = ws(s, i + 1);
+        }
+        i = scan(s, i, depth + 1);
+        if i < 0 {
+            return -1;
+        }
+        i = ws(s, i);
+        if at(s, i) == close {
+            return i + 1;
+        }
+        if at(s, i) != 44u8 {
+            return -1;
+        }
+        i = ws(s, i + 1);
+    }
+    return -1;
+}
+
+pub fn valid(s: string) -> bool {
+    end: = scan(s, ws(s, 0), 0);
+    return end >= 0 && ws(s, end) == byte_len(s);
+}
+
+pub fn object(s: string) -> Object {
+    start: = ws(s, 0);
+    if at(s, start) != 123u8 {
+        return empty(false);
+    }
+    mut i: i64 = ws(s, start + 1);
+    mut names: [string] = array_repeat::<string>("", 0);
+    mut values: [string] = array_repeat::<string>("", 0);
+    if at(s, i) == 125u8 {
+        return empty(ws(s, i + 1) == byte_len(s));
+    }
+    while i < byte_len(s) {
+        key: = read_string(s, i);
+        if key.end < 0 || array_len(names) >= 64 {
+            return empty(false);
+        }
+        for (k: i64, name: string in borrow names) {
+            if name == key.text {
+                return empty(false);
+            }
+        }
+        i = ws(s, key.end);
+        if at(s, i) != 58u8 {
+            return empty(false);
+        }
+        i = ws(s, i + 1);
+        end: = scan(s, i, 1);
+        if end < 0 {
+            return empty(false);
+        }
+        names = array_append(names, key.text);
+        values = array_append(values, part(s, i, end));
+        i = ws(s, end);
+        if at(s, i) == 125u8 && ws(s, i + 1) == byte_len(s) {
+            return Object { valid: true, names: names, values: values };
+        }
+        if at(s, i) != 44u8 {
+            return empty(false);
+        }
+        i = ws(s, i + 1);
+    }
+    return empty(false);
+}
+
+pub fn raw(obj: Object, key: string) -> string {
+    for (i: i64, name: string in borrow obj.names) {
+        if name == key {
+            return obj.values[i];
+        }
+    }
+    return "";
+}
+
+pub fn field(obj: Object, key: string) -> string {
+    return decode(raw(obj, key));
+}
+
+pub fn join(items: [string]) -> string {
+    mut s: string = "";
+    for (i: i64, value: string in borrow items) {
+        s = concat(s, value);
+    }
+    return s;
+}
+
+pub fn boolean(b: bool) -> string {
+    if b {
+        return "true";
+    }
+    return "false";
+}

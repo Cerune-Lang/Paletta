@@ -2,39 +2,76 @@
 
 [日本語](README.md) | English
 
-Run a reviewed Cerune example on HIR, MIR, SSA and the VM. Use Python 3.11+ and [Cerune v0.11.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.11.0) on Windows x64 or Linux x64.
+Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, launches the processes, judges results and replays records entirely in Cerune.
 
-```sh
-python -m pip install .
-cerune-paletta list examples/plan.json
-cerune-paletta verify examples/plan.json --case stop --compiler /path/to/cerune --record stop.record.json
-cerune-paletta replay examples/plan.json --case stop --compiler /path/to/cerune --record stop.record.json
+```text
+plan.json → verify names and hashes → same bytes → HIR ─┐
+                                                  MIR ─┤
+                                                  SSA ─┤→ compare to expectations → record
+                                                  VM ──┘
 ```
 
-Replace `/path/to/cerune` with a trusted compiler. [The stop case](examples/stop.ceru) prints 海 and stops at `5 / n`. A pass requires the expected output, exit status, one diagnostic with the expected reason and UTF-8 byte range, and agreement on the node ID across routes. The CLI exits with 0 on success, 1 on execution mismatch or interruption, and 2 on configuration or replay errors.
+## Prepare a trusted compiler
 
-## Who decides the result?
+Use Windows x64 or Linux x64. Build the [development compiler](https://github.com/Cerune-Lang/Cerune/commit/53c8cd7560b5ed6ff84167348603490460b0a0f8) with source pipes and subprocess memory limits. In the Cerune checkout run the following command and put target/release on PATH.
 
-Approved plan → four fresh runs → [Cerune verdict program](cerune_paletta/verdict.ceru) → replay record
+```sh
+cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
+```
 
-The host applies OS limits and handles I/O and records. It assigns the same token to identical byte sequences, reserving zero for expected stdout and empty diagnostics in their respective tables. Cerune checks exit codes, output tokens, exact diagnostic agreement including node IDs, reasons and both ends of the expression. Four identical wrong answers fail. Records include the verdict program hash. Tests exercise the judge on all four routes.
+## Inspect the project
+
+```sh
+cerune project check --manifest Cerune.toml --allow-read . --sources
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read .
+cerune project plan paletta --manifest Cerune.toml --route vm
+```
+
+The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and three libraries for Luve (`json`, `plan`, `verify`). The [test plan](Cerune.test.toml) checks JSON, addition and division by zero on four routes without launching children.
+
+Review the [file and process permissions](Cerune.permissions.toml) and compare the SHA-256 reported by `project plan` with the value below. After editing permissions, review the requested names before updating the digest.
+
+From the Paletta checkout choose one setup below. Supply trusted absolute paths and a dedicated empty working directory.
+
+```powershell
+New-Item -ItemType Directory target/empty
+$pin = "06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8"
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
+```
+
+```sh
+mkdir -p target/empty
+pin=06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
+```
+
+[configure.ceru](src/configure.ceru) creates target/process.json with one registration named compiler. Use the matching Linux supervisor. A failed memory enforcement probe prevents launch. For Linux on Windows use WSL 2.
+
+## Compare four routes
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- list plan.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
+```
+
+[stop.ceru](examples/stop.ceru) prints 海 and a newline (four bytes), then divides by zero at 5 / n. Each route must stop there with that output and the same diagnostic including NodeId. [sum](examples/sum.ceru) expects 16 and a newline.
+
+| JSON field | Meaning |
+| --- | --- |
+| passed | True only when all four results agree and meet the expectations. Automation must check command success and this field. |
+| agreement | Identical output, diagnostics and exit codes across routes. Null for incomplete checks such as a timeout. |
+| stop | Matched reason, NodeId and the half-open UTF-8 byte range of the stopping expression. |
+
+Omit the record filename for stdout only. Record creation is exclusive. Replay requires the same plan, source and compiler. The v2 record contains their SHA-256 values, verdicts, output lengths and stop sites. Keep the original text and paths locally. Review hashes before sharing. Use the [previous version](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375) for Python v1 records.
 
 ## Add a case
 
-Place a UTF-8 file up to 64 KiB next to the [plan](examples/plan.json). Use a lowercase letter followed by lowercase letters, digits, underscores or hyphens before `.ceru`. Review the bytes, calculate their SHA-256 with `sha256sum` or `Get-FileHash`, and register the filename, lowercase hash and exact expected text including newlines. For an expected failure add a code and an expression occurring exactly once.
+1. Put a reviewed UTF-8 file of up to 64 KiB next to the [plan](examples/plan.json). Use a lowercase letter followed by lowercase letters, digits, hyphens or underscores and the .ceru extension.
+2. Register the lowercase SHA-256 and expected output including line endings. For expected stops add a reason and an expression occurring exactly once. A plan accepts up to 64 cases.
+3. Add each new input and replay filename to `file-read` under `[run.paletta]`. Add only new record names to `file-create`. Review the new digest.
+4. [Luve](https://github.com/Cerune-Lang/Luve) can run a named case with paletta_verify using the same plan.
 
-Start [Luve](https://github.com/Cerune-Lang/Luve) with the same plan and pass `{"name":"stop"}` to `paletta_verify` to read the same verdict through MCP.
+The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. Cases have EOF on stdin and no external grants. The first version rejects import even in comments. Each route gets five seconds. Both streams must total at most 64 KiB, with capture limited to 64 KiB per stream. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
 
-## Limits and replay
-
-Every route gets a fresh temporary directory, a copy of the approved source, EOF on stdin, no program arguments and no external connection grants. The first version conservatively rejects the bytes `import` anywhere, including comments and strings. Trust the compiler and registered programs. Run unreviewed programs inside additional OS or VM isolation.
-
-| Option | Default | Per-route limit |
-| --- | --- | --- |
-| `--timeout-ms` | 5000 | Wall-clock wait |
-| `--memory-mib` | 512 | Linux address space or Windows job commit |
-| `--output-bytes` | 65536 | Combined stdout and stderr |
-
-Interrupted runs have incomplete comparisons. Allocation failures appear as process exits. A Windows job allows the supervisor and compiler only. A record stores hashes, limits, output lengths, verdicts and stop sites. Replay checks the inputs and compiler against a passing record before running the program again. Keep the original plan and source locally. Review even the hashes before sharing.
-
-Register reviewed single-file examples from [Parallax](https://github.com/Cerune-Lang/Parallax) or [Fracta](https://github.com/Cerune-Lang/Fracta). Use [Cerune project matrix](https://github.com/Cerune-Lang/Cerune/blob/master/docs/design/project-core.en.md) for project tests. Set `CERUNE_BIN` to the absolute compiler path and run `python -m unittest discover -s tests -v` for the full suite.
+Follow [the workflow](.github/workflows/check.yml) to exercise [JSON](tests/json.ceru), [route comparison and replay](tests/verify.ceru) and [wrong results, stop sites and limits](tests/rejections.ceru).

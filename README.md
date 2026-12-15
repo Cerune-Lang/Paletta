@@ -2,45 +2,77 @@
 
 日本語 | [English](README.en.md)
 
-同じ Cerune プログラムを HIR・MIR・SSA・VM で実行し、期待した出力と停止位置を確かめます。Python 3.11 以降と [Cerune v0.11.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.11.0) を用意し、Windows x64 または Linux x64 で試してください。
+同じ Cerune のソースを HIR・MIR・SSA・VM で実行し、期待した出力と停止位置を確かめます。計画の読取り、起動、照合、再現はすべて Cerune で書いています。
 
-```sh
-python -m pip install .
-cerune-paletta list examples/plan.json
-cerune-paletta verify examples/plan.json --case stop --compiler /path/to/cerune --record stop.record.json
-cerune-paletta replay examples/plan.json --case stop --compiler /path/to/cerune --record stop.record.json
+```text
+plan.json → 名前と SHA-256 を確認 → 同じバイト列を4回渡す
+                                    ├ HIR ─┐
+                                    ├ MIR ─┤
+                                    ├ SSA ─┤→ 期待値と比較 → 検証記録
+                                    └ VM ──┘
 ```
 
-`/path/to/cerune` は信頼する実行ファイルのパスに置き換えます。[stop.ceru](examples/stop.ceru) は「海」を出力し、`5 / n` でゼロ除算を起こします。4経路ともそこで止まり、出力、終了コード、診断1行、理由、NodeId、UTF-8 のバイト位置が一致すると合格です。終了コードは合格時に0、不一致や実行制限で1、設定や再現条件に問題があれば2です。
+## 準備
 
-## 誰が合否を決めるか
+Windows x64 または Linux x64 を使います。標準入力からのソース実行と子プロセスのメモリ制限を含む [Cerune の開発版](https://github.com/Cerune-Lang/Cerune/commit/53c8cd7560b5ed6ff84167348603490460b0a0f8) が必要です。初めてビルドする場合は Cerune のディレクトリで次を実行し、生成された target/release を PATH に追加します。
 
-実行者の計画 → 独立した4回の実行 → [Cerune の判定プログラム](cerune_paletta/verdict.ceru) → 検証記録
+```sh
+cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
+```
 
-ホストは OS の制限、入出力、記録を担当します。出力と診断には同じバイト列ごとに同じ番号を付けます。期待出力は0、空の診断は0です。判定プログラムは終了値、番号、理由、NodeId を含む診断の一致、式の両端を照合します。4経路すべてが同じ間違いをしたときも不合格です。判定プログラム自体の SHA-256 も記録し、試験では判定を4経路で再現します。
+## プロジェクトを確認する
 
-[Luve](https://github.com/Cerune-Lang/Luve) からは同じ計画を起動時に指定し、`paletta_verify` に `{"name":"stop"}` を渡します。検証結果の読み方は CLI と同じです。
+```sh
+cerune project check --manifest Cerune.toml --allow-read . --sources
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read .
+cerune project plan paletta --manifest Cerune.toml --route vm
+```
 
-## 作例の追加
+[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・加算・ゼロ除算を各4経路で照合します。
 
-1. [plan.json](examples/plan.json) と同じフォルダに、64 KiB 以内の UTF-8 の `.ceru` を置きます。小文字の英字で始まる英数字・ハイフン・下線の名前を使います。
-2. 内容を確認し、`sha256sum` または PowerShell の `Get-FileHash` で実際のファイルの SHA-256 を求めます。名前・ファイル・小文字のハッシュ・改行を含む期待出力を登録します。
-3. 異常停止が正しい場合は、`stop` に診断コードとソース内で1回だけ現れる式を指定します。[再現用データの例](examples/plan.json)で確認できます。
+次の例では、[読取り・新規作成・起動の許可](Cerune.permissions.toml) を確認してから、`project plan` が表示した SHA-256 を使います。以下の値は同梱版です。変更したときは許可する名前を確認して値を更新してください。
 
-## 実行条件と記録
+Paletta のディレクトリで設定用のフォルダと子プロセス用の空フォルダを作り、下のどちらかを実行します。各パスは信頼できる実際の絶対パスに置き換えます。
 
-各経路は新しい一時ディレクトリで、確認したソースのコピーを読みます。標準入力は EOF で、引数と外部接続の許可は空です。初版は単一ファイルを扱い、コメントや文字列内も含めて `import` を含む入力を保守的に拒否します。登録者が選ぶコンパイラとプログラムを信頼できる環境で使ってください。未審査コードの実行には OS や仮想マシンでの隔離も必要です。
+```powershell
+New-Item -ItemType Directory target/empty
+$pin = "06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8"
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
+```
 
-| オプション | 既定値 | 何を制限するか |
-| --- | --- | --- |
-| `--timeout-ms` | 5000 | 経路ごとの起動から終了までの待ち時間 |
-| `--memory-mib` | 512 | Linux の仮想アドレス空間、Windows のジョブ全体のコミット量 |
-| `--output-bytes` | 65536 | 1経路の標準出力と標準エラーの合計 |
+```sh
+mkdir -p target/empty
+pin=06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
+```
 
-上限で処理を打ち切った場合は未比較で終わります。OS による割当て失敗は終了状態で確認します。Windows では監督プロセスを含む2プロセスまでの Job Object を使います。
+[設定プログラム](src/configure.ceru) は target/process.json を新規作成します。登録する実行先は compiler の1件です。Linux では同じコミットの supervisor を使います。メモリ制限が効かない環境では子の起動を拒否します。Windows 上で Linux を試す場合は WSL 2 を選びます。
 
-記録にはハッシュ、上限、出力量、判定、停止位置を残します。ソース本文や出力本文を含まないため、再実行には元の計画・入力・同じコンパイラが必要です。合格記録との比較では、条件を照合してから再実行します。ハッシュも共有前に内容を確認してください。
+## 4経路を試す
 
-[Parallax](https://github.com/Cerune-Lang/Parallax) が生成した式や [Fracta](https://github.com/Cerune-Lang/Fracta) で再現した事例から、公開できる単一ファイルを選んで登録します。プロジェクト単位の検証は [Cerune の matrix](https://github.com/Cerune-Lang/Cerune/blob/master/docs/design/project-core.ja.md) を使います。
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- list plan.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
+```
 
-`CERUNE_BIN` にコンパイラの絶対パスを設定し、`python -m unittest discover -s tests -v` で実行試験を含めて確認できます。
+[stop.ceru](examples/stop.ceru) は「海」と改行の4バイトを出力し、5 / n でゼロ除算を起こします。4経路ともその式で停止し、先行出力、理由、NodeId を含む診断が一致すると合格です。[sum](examples/sum.ceru) の期待値は16と改行です。
+
+| JSON の値 | 意味 |
+| --- | --- |
+| passed | 期待値と4経路の一致を両方確認したときだけ true。自動試験ではコマンドの正常終了とこの値を確認します。 |
+| agreement | 4経路で出力・診断・終了値が一致したか。時間超過などで中断した場合は null。 |
+| stop | 一致した診断の理由、NodeId、元の UTF-8 の開始位置と末尾の次の位置。 |
+
+記録名を省くと標準出力だけで確認できます。記録は新規作成で、再現には同じ計画とソース、コンパイラが必要です。v2 は各 SHA-256、判定、出力量、停止位置を記録します。本文や実行パスは手元に残し、共有前にハッシュも確認してください。旧 Python 版の記録を使う場合は[当時の版](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375)を使います。
+
+## 作例を加える
+
+1. [計画](examples/plan.json) と同じ場所に、64 KiB 以内の単一ファイルを置きます。名前は英小文字で始め、英小文字・数字・ハイフン・下線を使います。拡張子は .ceru です。
+2. 内容を審査し、ファイルの SHA-256 を小文字で登録します。改行も含めた期待出力と、停止を期待する場合は理由と1か所だけに現れる式を登録します。最大64件です。
+3. `[run.paletta]` の `file-read` に追加した入力・再現用の記録名、`file-create` に新規の記録名を登録し、変更後の許可を確認します。
+4. [Luve](https://github.com/Cerune-Lang/Luve) でも同じ計画を指定し、paletta_verify から名前で試せます。
+
+[実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。接続の許可は空で、プログラムの標準入力は EOF です。初版はコメントを含めて import のある作例を拒否します。各回の上限は5秒、出力は標準出力と標準エラーの合計64 KiBで判定します。取得自体は各64 KiBまでです。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を512 MiBに制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
+
+[CI の手順](.github/workflows/check.yml)で [JSON](tests/json.ceru)、[4経路と再現](tests/verify.ceru)、[誤答・停止理由・上限](tests/rejections.ceru) を試せます。

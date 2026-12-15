@@ -1,0 +1,17 @@
+schema = 1
+
+[run.configure]
+file-create = ["process.json"]
+
+[run.paletta]
+file-read = ["plan.json", "sum.ceru", "stop.ceru", "sum.record.json", "stop.record.json"]
+file-create = ["sum.record.json", "stop.record.json"]
+process-targets = ["compiler"]
+
+[run.check-replay]
+file-read = ["plan.json", "sum.ceru", "stop.ceru"]
+process-targets = ["compiler"]
+
+[run.check-rejection]
+file-read = ["reject.json", "wrong.ceru", "site.ceru", "output-limit.ceru", "timeout.ceru"]
+process-targets = ["compiler"]

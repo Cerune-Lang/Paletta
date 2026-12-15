@@ -1,0 +1,26 @@
+// Generate one explicit connection. The OS validates the executable and directory on use.
+import "std:env" as env;
+import "std:fs" as fs;
+import "../lib/json.ceru" as j;
+
+fn arg(i: i64) -> string {
+    env::Argument::Value { text: s } = env::arg(i) else {
+        return "";
+    };
+    return s;
+}
+
+fn main() -> void {
+    platform: = arg(0);
+    if !((platform == "windows" && env::arg_count() == 3) || (platform == "linux" && env::arg_count() == 4)) {
+        print("Expected windows COMPILER EMPTY_DIR or linux COMPILER EMPTY_DIR SUPERVISOR");
+        return;
+    }
+    mut supervisor: string = "";
+    if platform == "linux" {
+        supervisor = concat(",\"linux_supervisor\":", j::quote(arg(3)));
+    }
+    config: = j::join(array_copy(["{\"schema\":\"cerune-process-v1\",\"platform\":", j::quote(platform), supervisor, ",\"limits\":{\"arguments\":8,\"argument_bytes\":1024,\"stdin_bytes\":1048576,", "\"output_bytes\":131072,\"timeout_ms\":5000,\"cleanup_timeout_ms\":5000,\"memory_bytes\":536870912},", "\"transfer_bytes\":160000,\"targets\":[{\"name\":\"compiler\",\"executable\":", j::quote(arg(1)), ",\"directory\":", j::quote(arg(2)), ",\"environment\":[]}]}"]));
+    fs::write_new("process.json", config, 65536);
+    print("process.json");
+}

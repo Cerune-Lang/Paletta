@@ -1,0 +1,10 @@
+import "../lib/json.ceru" as j;
+
+fn main() -> void {
+    obj: = j::object(" { \"name\" : \"\\ud834\\udd1e海\", \"id\": -2, \"foo\": [1,true,{},null] } \r\n");
+    print(obj.valid && j::field(obj, "name") == "𝄞海" && j::raw(obj, "id") == "-2");
+    print(j::decode(j::quote("海\0\r\n\"\\é")) == "海\0\r\n\"\\é");
+    print(!j::valid("[1,]") && !j::valid("00") && !j::valid("{\"x\":0,\"\\u0078\":2}"));
+    print(!j::valid("1e-") && !j::valid("\"\\ud800\"") && !j::valid("\"\\udc00\"") && !j::valid("\"\\uXY00\""));
+    print(j::valid("-2.0001E+4") && !j::object("{\"a\":1} {}").valid);
+}
