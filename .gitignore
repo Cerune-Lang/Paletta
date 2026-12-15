@@ -1,0 +1,7 @@
+__pycache__/
+*.egg-info/
+.venv/
+/target/
+/build/
+/dist/
+*.record.json

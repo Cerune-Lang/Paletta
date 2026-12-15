@@ -1,0 +1,19 @@
+{
+  "schema": "paletta-plan-v1",
+  "cases": {
+    "sum": {
+      "source": "sum.ceru",
+      "sha256": "20259c0e5b9060998c45bd59259e638332eff8e4b7c1174ed9c720390308a6cd",
+      "stdout": "16\n"
+    },
+    "stop": {
+      "source": "stop.ceru",
+      "sha256": "ac4b9fb38420d773a3d3e309023aaac475579e8856ac5f8add1a345ff8df95e1",
+      "stdout": "海\n",
+      "stop": {
+        "code": "division-by-zero",
+        "expression": "5 / n"
+      }
+    }
+  }
+}

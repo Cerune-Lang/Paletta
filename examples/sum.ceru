@@ -1,0 +1,2 @@
+values: [i32; 3] = [3, 5, 8];
+print(values[0] + values[1] + values[2]);

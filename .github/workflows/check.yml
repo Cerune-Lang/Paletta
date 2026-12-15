@@ -1,0 +1,42 @@
+name: Cerune checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - id: kit
+        uses: Cerune-Lang/setup-cerune@664badd0a1afaf8ac2e21f21433e4808cb8a173f
+        with:
+          version: '0.11.0'
+      - run: python -m pip install .
+      - name: Test limits, replay and failure sites
+        env:
+          CERUNE_BIN: ${{ steps.kit.outputs.cerune }}
+        run: python -m unittest discover -s tests -v
+      - name: Verify installed CLI
+        shell: bash
+        env:
+          CERUNE_BIN: ${{ steps.kit.outputs.cerune }}
+        run: |
+          cerune-paletta verify examples/plan.json --case stop --compiler "$CERUNE_BIN" --record stop.record.json
+          cerune-paletta replay examples/plan.json --case stop --compiler "$CERUNE_BIN" --record stop.record.json

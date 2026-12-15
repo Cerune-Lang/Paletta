@@ -1,0 +1,4 @@
+print("海");
+n: i32 = 0;
+print(5 / n);
+print("after");
