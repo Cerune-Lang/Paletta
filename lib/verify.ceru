@@ -1,3 +1,4 @@
+import "evidence.ceru" as record;
 import "json.ceru" as j;
 import "plan.ceru" as plan;
 import "std:string" as str;
@@ -110,7 +111,7 @@ fn check(item: plan::Case, identity: string) -> Verdict {
         if i > 0 {
             rows = concat(rows, ",");
         }
-        rows = j::join(array_copy([rows, "{\"route\":", j::quote(route), ",\"stdout_bytes\":", j::decimal(length)]));
+        rows = concat(rows, record::row(route, length));
         if exit < 0 || length + array_len(actual.stderr) > 65536 {
             mut status: string = interrupted(actual.report);
             if length + array_len(actual.stderr) > 65536 {
@@ -134,13 +135,9 @@ fn check(item: plan::Case, identity: string) -> Verdict {
         same: = item.output == out;
         matched: = same && ((item.reason == "" && exit == 0 && err == "") || (exit == 1 && id != ""));
         ok = ok && matched;
-        mut state: string = "mismatch";
-        if matched {
-            state = "matched";
-        }
-        rows = j::join(array_copy([rows, ",\"exit\":", j::decimal(exit), ",\"status\":", j::quote(state), ",\"stdout_matches\":", j::boolean(same), ",\"stop\":", describe_stop(item, id), "}"]));
+        rows = concat(rows, record::outcome(exit, matched, same, describe_stop(item, id)));
     }
-    return Verdict { passed: ok && agree, record: j::join(array_copy([identity, ",\"routes\":", rows, "],\"agreement\":", j::boolean(agree), ",\"passed\":", j::boolean(ok && agree), "}"])) };
+    return Verdict { passed: ok && agree, record: record::finish(identity, rows, agree, ok && agree) };
 }
 
 // A record is evidence only. It never chooses a name, compiler, connection or argument.
@@ -152,7 +149,7 @@ pub fn verify(book: plan::Plan, name: string, replay: string) -> Verdict {
         if name != item.name {
             continue;
         }
-        identity: = j::join(array_copy(["{\"schema\":\"paletta-record-v2\",\"case\":", j::quote(name), ",\"plan_sha256\":", j::quote(book.hash), ",\"source_sha256\":", j::quote(item.sha), ",\"compiler_sha256\":", j::quote(book.compiler), ",\"limits\":{\"timeout_ms\":5000,\"output_bytes\":65536}"]));
+        identity: = record::header(name, book.hash, item.sha, book.compiler);
         if replay != "" && (!str::starts_with(replay, concat(identity, ",\"routes\":[")) || !str::ends_with(replay, ",\"passed\":true}")) {
             return error("replay-input");
         }

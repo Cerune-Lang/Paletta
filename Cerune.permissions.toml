@@ -4,8 +4,8 @@ schema = 1
 file-create = ["process.json"]
 
 [run.paletta]
-file-read = ["plan.json", "sum.ceru", "stop.ceru", "sum.record.json", "stop.record.json"]
-file-create = ["sum.record.json", "stop.record.json"]
+file-read = ["plan.json", "sum.ceru", "stop.ceru", "sum.record.json", "stop.record.json", "program.ceru", "program.record.json"]
+file-create = ["sum.record.json", "stop.record.json", "program.record.json"]
 process-targets = ["compiler"]
 
 [run.check-replay]

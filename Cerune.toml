@@ -23,6 +23,10 @@ entry = "lib/json.ceru"
 kind = "library"
 entry = "lib/plan.ceru"
 
+[targets.evidence]
+kind = "library"
+entry = "lib/evidence.ceru"
+
 [targets.verify]
 kind = "library"
 entry = "lib/verify.ceru"
@@ -30,6 +34,10 @@ entry = "lib/verify.ceru"
 [targets.json-test]
 kind = "test"
 entry = "tests/json.ceru"
+
+[targets.evidence-test]
+kind = "test"
+entry = "tests/evidence.ceru"
 
 [targets.sum]
 kind = "test"
