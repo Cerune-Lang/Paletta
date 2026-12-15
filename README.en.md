@@ -1,4 +1,4 @@
-# Paletta
+# ![Paletta](docs/paletta.svg)
 
 [日本語](README.md) | English
 
@@ -22,6 +22,8 @@ The host applies OS limits and handles I/O and records. It assigns the same toke
 ## Add a case
 
 Place a UTF-8 file up to 64 KiB next to the [plan](examples/plan.json). Use a lowercase letter followed by lowercase letters, digits, underscores or hyphens before `.ceru`. Review the bytes, calculate their SHA-256 with `sha256sum` or `Get-FileHash`, and register the filename, lowercase hash and exact expected text including newlines. For an expected failure add a code and an expression occurring exactly once.
+
+Start [Luve](https://github.com/Cerune-Lang/Luve) with the same plan and pass `{"name":"stop"}` to `paletta_verify` to read the same verdict through MCP.
 
 ## Limits and replay
 

@@ -1,4 +1,4 @@
-# Paletta
+# ![Paletta](docs/paletta.svg)
 
 日本語 | [English](README.en.md)
 
@@ -18,6 +18,8 @@ cerune-paletta replay examples/plan.json --case stop --compiler /path/to/cerune 
 実行者の計画 → 独立した4回の実行 → [Cerune の判定プログラム](cerune_paletta/verdict.ceru) → 検証記録
 
 ホストは OS の制限、入出力、記録を担当します。出力と診断には同じバイト列ごとに同じ番号を付けます。期待出力は0、空の診断は0です。判定プログラムは終了値、番号、理由、NodeId を含む診断の一致、式の両端を照合します。4経路すべてが同じ間違いをしたときも不合格です。判定プログラム自体の SHA-256 も記録し、試験では判定を4経路で再現します。
+
+[Luve](https://github.com/Cerune-Lang/Luve) からは同じ計画を起動時に指定し、`paletta_verify` に `{"name":"stop"}` を渡します。検証結果の読み方は CLI と同じです。
 
 ## 作例の追加
 
