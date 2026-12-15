@@ -45,6 +45,7 @@ class Case:
                 or not all(isinstance(spec.get(k), str) for k in ("source", "sha256", "stdout"))
                 or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}\.ceru", spec["source"])):
             raise ValueError("invalid case or source name")
+        root = root.resolve(strict=True)
         path = root / spec["source"]
         if path.is_symlink() or not path.is_file() or path.resolve().parent != root:
             raise ValueError("expected a regular source in the plan directory")
@@ -81,23 +82,40 @@ def load_plan(path):
     return {key: Case.load(file.parent, key, spec) for key, spec in data["cases"].items()}
 
 
-def _observation(case, route, result):
-    status, exit_code, out, err = result
-    matches_output = out == case.output
-    stop = None
-    if status == "exited":
-        if case.stop is None:
-            passed = exit_code == 0 and matches_output and not err
-        else:
-            match = STOP.fullmatch(err)
-            if match:
-                code, node, start, end = match.groups()
-                actual = (code.decode(), int(start), int(end))
-                stop = dict(code=actual[0], node=int(node), start=int(start), end=int(end))
-            passed = exit_code == 1 and matches_output and stop is not None and actual == case.stop
-        status = "matched" if passed else "mismatch"
-    return dict(route=route, status=status, exit=exit_code, stdout_bytes=len(out),
-                stdout_matches=matches_output if exit_code is not None else None, stop=stop)
+JUDGE = Path(__file__).with_name("verdict.ceru").read_bytes()
+
+
+def _facts(case, results):
+    # Intern exact byte sequences locally. A collision in Python's hash still
+    # requires equality of the original bytes. Send only small integers.
+    outputs = {case.output: 0}
+    diagnostics = {b"": 0}
+    fields = list(case.stop or ("+", "-", "-"))
+    rows = []
+    for route, (status, exit_code, out, err) in results.items():
+        match = STOP.fullmatch(err)
+        stop = None
+        if match:
+            code, node, start, end = match.groups()
+            stop = dict(code=code.decode(), node=int(node), start=int(start), end=int(end))
+        fields.extend([exit_code, outputs.setdefault(out, len(outputs)),
+                       diagnostics.setdefault(err, len(diagnostics))])
+        fields.extend((stop["code"], stop["node"], stop["start"], stop["end"])
+                      if stop else ("-", "-", "-", "-"))
+        rows.append(dict(route=route, status=status, exit=exit_code, stdout_bytes=len(out),
+                         stdout_matches=None, stop=stop))
+    return rows, "".join(f"{value}\n" for value in fields).encode("ascii")
+
+
+def _judge(compiler, rows, facts, route="vm"):
+    status, code, out, err = execute(compiler, JUDGE, route, Limits(), stdin=facts)
+    if status != "exited" or code != 0 or err or not re.fullmatch(rb"(?:true\n|false\n){10}", out):
+        raise ValueError("incomplete Cerune verdict")
+    flags = [line == b"true" for line in out.splitlines()]
+    for index, row in enumerate(rows):
+        row["stdout_matches"] = flags[2 * index]
+        row["status"] = "matched" if flags[2 * index + 1] else "mismatch"
+    return flags[-2:]
 
 
 def _identity(compiler, case, limits):
@@ -105,7 +123,7 @@ def _identity(compiler, case, limits):
         binary = hashlib.file_digest(stream, "sha256").hexdigest()
     expected = json.dumps([case.output.decode(), case.stop], separators=(",", ":")).encode()
     return dict(schema="paletta-record-v1", case=case.name, platform=sys.platform,
-                source_sha256=digest(case.source), compiler_sha256=binary,
+                judge_sha256=digest(JUDGE), source_sha256=digest(case.source), compiler_sha256=binary,
                 expectation_sha256=digest(expected), limits=asdict(limits))
 
 
@@ -117,21 +135,16 @@ def verify(compiler, case, limits=Limits(), replay=None):
         if (not isinstance(replay, dict) or any(replay.get(k) != v for k, v in identity.items())
                 or replay.get("passed") is not True):
             raise ValueError("record does not match this approved run")
-    rows = []
-    reference = None
-    agreement = True
+    results = {}
     for route in ROUTES:
-        result = execute(compiler, case.source, route, limits)
-        rows.append(_observation(case, route, result))
-        if reference is None:
-            reference = result
-        elif result != reference:
-            agreement = False
-        if result[0] != "exited":
+        results[route] = execute(compiler, case.source, route, limits)
+        if results[route][0] != "exited":
             break
-    complete = len(rows) == len(ROUTES) and all(row["status"] in ("matched", "mismatch") for row in rows)
-    report = dict(identity, routes=rows, agreement=agreement if complete else None,
-                  passed=complete and agreement and all(row["status"] == "matched" for row in rows))
+    rows, facts = _facts(case, results)
+    agreement, passed = None, False
+    if len(rows) == 4 and all(row["status"] == "exited" for row in rows):
+        agreement, passed = _judge(compiler, rows, facts)
+    report = dict(identity, routes=rows, agreement=agreement, passed=passed)
     if replay is not None and json.dumps(report, sort_keys=True) != json.dumps(replay, sort_keys=True):
         raise ValueError("replay differed from the saved record")
     return report

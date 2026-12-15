@@ -37,27 +37,6 @@ class PlanTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 Case.load(root, "a", spec)
 
-    def test_privacy_and_stop_site(self):
-        case = load_plan(PLAN)["stop"]
-        code, start, end = case.stop
-        self.assertEqual(case.source[start:end], b"5 / n")
-        header = f"cerune: runtime-v1 code={code} node=5 bytes={start}..{end}\n".encode()
-        correct = ("exited", 1, case.output, header)
-        for err in (header.replace(b"node=5", b"node=7"), header+b"private text\n",
-                    header.replace(code.encode(), b"integer-overflow"),
-                    header.replace(f"{end}\n".encode(), f"{end+1}\n".encode())):
-            wrong = ("exited", 1, case.output, err)
-            with patch("cerune_paletta.execute", side_effect=[correct]*3+[wrong]):
-                result = verify(__file__, case)
-                self.assertFalse(result["passed"])
-                self.assertFalse(result["agreement"])
-                self.assertNotIn("private", json.dumps(result))
-        with patch("cerune_paletta.execute", return_value=("exited", 1, b"private", header)):
-            report = verify(__file__, case)
-            self.assertTrue(report["agreement"])
-            self.assertFalse(report["passed"])
-            self.assertNotIn("private", json.dumps(report))
-
     def test_replay_change_stops_before_invocation(self):
         with patch("cerune_paletta.execute") as run:
             with self.assertRaises(ValueError):
@@ -74,6 +53,50 @@ class PlanTests(unittest.TestCase):
 class ExecutionTests(unittest.TestCase):
     def setUp(self):
         self.compiler = Path(os.environ["CERUNE_BIN"]).resolve(strict=True)
+
+    def test_privacy_and_stop_site(self):
+        case = load_plan(PLAN)["stop"]
+        from cerune_paletta.runner import execute
+
+        def fake(results):
+            def respond(*args, **kwargs):
+                if "stdin" in kwargs:
+                    return execute(*args, **kwargs)
+                return results.pop(0)
+            return respond
+
+        code, start, end = case.stop
+        self.assertEqual(case.source[start:end], b"5 / n")
+        header = f"cerune: runtime-v1 code={code} node=5 bytes={start}..{end}\n".encode()
+        correct = ("exited", 1, case.output, header)
+        for err in (header.replace(b"node=5", b"node=7"), header+b"private text\n",
+                    header.replace(code.encode(), b"integer-overflow"),
+                    header.replace(f"{end}\n".encode(), f"{end+1}\n".encode())):
+            wrong = ("exited", 1, case.output, err)
+            with patch("cerune_paletta.execute", side_effect=fake([correct]*3+[wrong])):
+                result = verify(self.compiler, case)
+                self.assertFalse(result["passed"])
+                self.assertFalse(result["agreement"])
+                self.assertNotIn("private", json.dumps(result))
+        with patch("cerune_paletta.execute", side_effect=fake([("exited", 1, b"private", header)]*4)):
+            report = verify(self.compiler, case)
+            self.assertTrue(report["agreement"])
+            self.assertFalse(report["passed"])
+            self.assertNotIn("private", json.dumps(report))
+
+    def test_judge_agrees_on_every_route(self):
+        from cerune_paletta import _facts, _judge, ROUTES
+        case = load_plan(PLAN)["sum"]
+        for out, expected in [(b"16\n",[True,True]), (b"wrong",[True,False])]:
+            results = {r:("exited",0,out,b"") for r in ROUTES}
+            rows, data = _facts(case,results)
+            for route in ROUTES:
+                self.assertEqual(_judge(self.compiler, rows, data, route), expected)
+        declared_stop = Case("stop",case.source,case.output,("none",0,1))
+        rows, data = _facts(declared_stop, {r:("exited",0,b"16\n",b"") for r in ROUTES})
+        self.assertEqual(_judge(self.compiler, rows, data), [True,False])
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            _judge(self.compiler, rows, b"none\n")
 
     def test_all_routes_and_replay(self):
         for case in load_plan(PLAN).values():

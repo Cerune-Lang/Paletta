@@ -83,7 +83,7 @@ def _capture(process, limits):
     return "exited", process.returncode, bytes(streams[0]), bytes(streams[1])
 
 
-def execute(compiler, source, route, limits):
+def execute(compiler, source, route, limits, *, stdin=None):
     if sys.platform not in {"win32", "linux"}:
         raise ValueError("execution requires Windows or Linux")
     with tempfile.TemporaryDirectory(prefix="paletta-") as folder:
@@ -96,8 +96,19 @@ def execute(compiler, source, route, limits):
         env = {"TMP": folder, "TEMP": folder, "TMPDIR": folder, "HOME": folder}
         if sys.platform == "win32":
             env["SystemRoot"] = os.environ["SystemRoot"]
-        with subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              start_new_session=sys.platform == "linux",
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
-            return _capture(process, limits)
+        input_file = subprocess.DEVNULL
+        if stdin is not None:
+            if len(stdin) > 2 * 1024 * 1024:
+                raise ValueError("input exceeds 2 MiB")
+            input_file = tempfile.TemporaryFile(dir=folder)
+            input_file.write(stdin)
+            input_file.seek(0)
+        try:
+            with subprocess.Popen(argv, cwd=folder, env=env, stdin=input_file,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  start_new_session=sys.platform == "linux",
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
+                return _capture(process, limits)
+        finally:
+            if stdin is not None:
+                input_file.close()

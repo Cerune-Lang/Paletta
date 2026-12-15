@@ -13,6 +13,12 @@ cerune-paletta replay examples/plan.json --case stop --compiler /path/to/cerune 
 
 Replace `/path/to/cerune` with a trusted compiler. [The stop case](examples/stop.ceru) prints 海 and stops at `5 / n`. A pass requires the expected output, exit status, one diagnostic with the expected reason and UTF-8 byte range, and agreement on the node ID across routes. The CLI exits with 0 on success, 1 on execution mismatch or interruption, and 2 on configuration or replay errors.
 
+## Who decides the result?
+
+Approved plan → four fresh runs → [Cerune verdict program](cerune_paletta/verdict.ceru) → replay record
+
+The host applies OS limits and handles I/O and records. It assigns the same token to identical byte sequences, reserving zero for expected stdout and empty diagnostics in their respective tables. Cerune checks exit codes, output tokens, exact diagnostic agreement including node IDs, reasons and both ends of the expression. Four identical wrong answers fail. Records include the verdict program hash. Tests exercise the judge on all four routes.
+
 ## Add a case
 
 Place a UTF-8 file up to 64 KiB next to the [plan](examples/plan.json). Use a lowercase letter followed by lowercase letters, digits, underscores or hyphens before `.ceru`. Review the bytes, calculate their SHA-256 with `sha256sum` or `Get-FileHash`, and register the filename, lowercase hash and exact expected text including newlines. For an expected failure add a code and an expression occurring exactly once.

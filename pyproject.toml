@@ -15,3 +15,6 @@ cerune-paletta = "cerune_paletta.__main__:main"
 
 [tool.setuptools]
 packages = ["cerune_paletta"]
+
+[tool.setuptools.package-data]
+cerune_paletta = ["*.ceru"]
