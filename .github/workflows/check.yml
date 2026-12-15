@@ -71,18 +71,18 @@ jobs:
         shell: pwsh
         run: |
           $ce = $env:CERUNE_BIN
-          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8',
-                      '--process-config','target/process.json')
+          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','06fc393b5f59cedf19e8b98e66ec0fa3363784ac44872025202bb3fc8ffce9f8')
+          $worker = @('--process-config','target/process.json')
           foreach ($route in 'hir','mir','ssa','vm') {
-            $out = & $ce project run check-replay @common --route $route --file-root examples
+            $out = & $ce project run check-replay @common --route $route @worker --file-root examples
             if ($LASTEXITCODE -or $out -ne 'ok') { throw "$route comparison" }
           }
-          $app = @('project','run','paletta') + $common + @('--route','vm','--file-root','examples','--')
+          $app = @('project','run','paletta') + $common + @('--route','vm') + $worker + @('--file-root','examples','--')
           $record = & $ce @app verify plan.json stop stop.record.json
           if ($LASTEXITCODE -or !($record | ConvertFrom-Json).passed) { throw "verify" }
           $replay = & $ce @app replay plan.json stop stop.record.json
           if ($LASTEXITCODE -or $record -cne $replay) { throw "replay" }
           foreach ($case in 'wrong','site','reason','output-limit','timeout') {
-            $result = & $ce project run check-rejection @common --route vm --file-root tests/data -- $case
+            $result = & $ce project run check-rejection @common --route vm @worker --file-root tests/data -- $case
             if ($LASTEXITCODE -or $result -ne 'ok') { throw "$case failed" }
           }
