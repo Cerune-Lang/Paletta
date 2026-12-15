@@ -25,12 +25,15 @@ jobs:
         uses: Cerune-Lang/setup-cerune@664badd0a1afaf8ac2e21f21433e4808cb8a173f
         with:
           version: '0.11.0'
-      - name: Check the sample against the published kit
+      - name: Run registered Paletta examples on the published kit
         shell: pwsh
         run: |
           cerune project list --manifest Cerune.toml
           if ($LASTEXITCODE) { throw "manifest" }
-          if ((cerune run-vm examples/sum.ceru) -ne '16' -or $LASTEXITCODE) { throw "unexpected sum" }
+          foreach ($caseName in 'sum','stop') {
+            cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case $caseName
+            if ($LASTEXITCODE) { throw "published compiler failed $caseName" }
+          }
       # The published kit predates --source-stdin and process memory limits.
       - uses: actions/checkout@v6
         with:

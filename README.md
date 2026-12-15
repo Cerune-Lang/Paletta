@@ -30,6 +30,8 @@ cerune project plan paletta --manifest Cerune.toml --route vm
 
 [登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・加算・ゼロ除算を各4経路で照合します。
 
+配布版 v0.11.0 で試す場合は、上の `project test` の末尾に `--case sum` または `--case stop` を付けます。[CI](.github/workflows/check.yml) でも、加算結果とゼロ除算までの出力・停止位置を4経路で照合します。JSON の処理に使う `str::slice` は開発版に含まれます。
+
 次の例では、[読取り・新規作成・起動の許可](Cerune.permissions.toml) を確認してから、`project plan` が表示した SHA-256 を使います。以下の値は同梱版です。変更したときは許可する名前を確認して値を更新してください。
 
 Paletta のディレクトリで設定用のフォルダと子プロセス用の空フォルダを作り、下のどちらかを実行します。各パスは信頼できる実際の絶対パスに置き換えます。
