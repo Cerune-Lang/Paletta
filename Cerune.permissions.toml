@@ -4,12 +4,12 @@ schema = 1
 file-create = ["process.json"]
 
 [run.paletta]
-file-read = ["plan.json", "sum.ceru", "stop.ceru", "array.ceru", "sum.record.json", "stop.record.json", "array.record.json", "program.ceru", "program.record.json"]
-file-create = ["sum.record.json", "stop.record.json", "array.record.json", "program.record.json"]
+file-read = ["plan.json", "sum.ceru", "stop.ceru", "array.ceru", "matrix.ceru", "sum.record.json", "stop.record.json", "array.record.json", "matrix.record.json", "program.ceru", "program.record.json"]
+file-create = ["sum.record.json", "stop.record.json", "array.record.json", "matrix.record.json", "program.record.json"]
 process-targets = ["compiler"]
 
 [run.check-replay]
-file-read = ["plan.json", "sum.ceru", "stop.ceru", "array.ceru"]
+file-read = ["plan.json", "sum.ceru", "stop.ceru", "array.ceru", "matrix.ceru"]
 process-targets = ["compiler"]
 
 [run.check-rejection]

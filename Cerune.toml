@@ -51,6 +51,10 @@ entry = "examples/stop.ceru"
 kind = "test"
 entry = "examples/array.ceru"
 
+[targets.matrix]
+kind = "test"
+entry = "examples/matrix.ceru"
+
 # Live checks require an explicit file root and compiler registration.
 [targets.check-replay]
 kind = "application"

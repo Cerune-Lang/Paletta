@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: Cerune-Lang/Cerune
-          ref: 5741aab28f6d0bd4a81bba2f6a43a3a9d941530b
+          ref: ceab7599b16b861fc986a7242d2c39aa31857344
           path: target/compiler
           persist-credentials: false
       - name: Build the pinned compiler and supervisor
@@ -63,7 +63,7 @@ jobs:
           $empty = (New-Item -ItemType Directory target/empty).FullName
           $ce = $env:CERUNE_BIN
           $config = @('project','run','configure','--manifest','Cerune.toml','--allow-read','.','--route','vm',
-                      '--permissions-sha256','59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d','--file-root','target','--')
+                      '--permissions-sha256','b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40','--file-root','target','--')
           if ($IsWindows) {
             & $ce @config windows $ce $empty
           } else {
@@ -74,7 +74,7 @@ jobs:
         shell: pwsh
         run: |
           $ce = $env:CERUNE_BIN
-          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d')
+          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40')
           $worker = @('--process-config','target/process.json')
           foreach ($route in 'hir','mir','ssa','vm') {
             $out = & $ce project run check-replay @common --route $route @worker --file-root examples
@@ -109,7 +109,7 @@ jobs:
           Copy-Item -LiteralPath examples/cisa/plan.json -Destination $root
           Copy-Item -LiteralPath target/cisa/src/cpu.ceru -Destination "$root/program.ceru"
           $cli = @('project','run','paletta','--manifest','Cerune.toml','--allow-read','.','--route','vm',
-                   '--permissions-sha256','59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d',
+                   '--permissions-sha256','b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40',
                    '--file-root',$root,'--process-config','target/process.json','--')
           $record = & $env:CERUNE_BIN @cli verify plan.json cisa program.record.json
           if ($LASTEXITCODE -or !($record | ConvertFrom-Json).passed) { throw 'Cisa comparison' }

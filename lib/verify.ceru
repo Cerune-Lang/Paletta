@@ -23,8 +23,15 @@ fn args(route: string, image: string) -> [string] {
     return array_copy([command, "--source-stdin", "--diagnostic-format", "runtime-v1"]);
 }
 
-fn invoke(input: [u8], arguments: [string]) -> p::Outcome {
-    return child::run(p::Request { target: "compiler", arguments: arguments, stdin: input, stdout_limit: 65536, stderr_limit: 65536, timeout_ms: 5000, });
+fn invoke(input: [u8], arguments: [string], building: bool) -> p::Outcome {
+    mut out: u64 = 65536;
+    mut err: u64 = 65536;
+    if building {
+        // Only a successful image goes to the next child. Any diagnostic rejects it.
+        out = 131072;
+        err = 4096;
+    }
+    return child::run(p::Request { target: "compiler", arguments: arguments, stdin: input, stdout_limit: out, stderr_limit: err, timeout_ms: 5000, });
 }
 
 fn text(bytes: [u8]) -> string {
@@ -118,7 +125,7 @@ fn check(item: plan::Case, identity: string) -> Verdict {
             kind = "vm";
         }
         if kind != "" {
-            built: = invoke(input, array_copy(["build", kind, "--source-stdin", "--include-sources", "--stdout"]));
+            built: = invoke(input, array_copy(["build", kind, "--source-stdin", "--include-sources", "--stdout"]), true);
             status: = plan::exited(built.report);
             if status != 0 || array_len(built.stderr) != 0 || array_len(built.stdout) == 0 {
                 mut reason: string = "build-failed";
@@ -130,7 +137,7 @@ fn check(item: plan::Case, identity: string) -> Verdict {
             // The image includes source text. Only the registered compiler receives it.
             input = built.stdout;
         }
-        actual: = invoke(input, args(route, kind));
+        actual: = invoke(input, args(route, kind), false);
         exit: = plan::exited(actual.report);
         length: = array_len(actual.stdout);
         rows = concat(rows, record::row(route, length));

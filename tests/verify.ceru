@@ -13,7 +13,7 @@ fn contains(text: string, term: string) -> bool {
 
 fn main() -> void {
     p: = plan::load("plan.json");
-    if plan::list(p) != "[\"sum\",\"stop\",\"array\"]" || plan::image_cases(p) != "[\"sum\",\"array\"]" {
+    if plan::list(p) != "[\"sum\",\"stop\",\"array\",\"matrix\"]" || plan::image_cases(p) != "[\"sum\",\"array\",\"matrix\"]" {
         print("plan");
         return;
     }
@@ -23,7 +23,7 @@ fn main() -> void {
             print("verify");
             return;
         }
-        if contains(first.record, "saved-ir") != example.images || contains(first.record, "saved-vm") != example.images || contains(first.record, "source_text") || contains(first.record, "青空") || contains(first.record, "array_copy") {
+        if contains(first.record, "saved-ir") != example.images || contains(first.record, "saved-vm") != example.images || contains(first.record, "source_text") || contains(first.record, "青空") || contains(first.record, "array_copy") || contains(first.record, "[[1, 8, 3]]") {
             print("unexpected evidence");
             return;
         }

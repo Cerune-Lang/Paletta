@@ -1,0 +1,7 @@
+fn main() -> void {
+    mut seats: [[i64]] = array_copy([array_copy([1, 2, 3])]);
+    saved: = seats;
+    seats[0][1] = 8;
+    print(seats);
+    print(saved);
+}
