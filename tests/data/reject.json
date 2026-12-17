@@ -36,7 +36,7 @@
     },
     "build": {
       "source": "not-saved.ceru",
-      "sha256": "ca02ec1670f1e51be55df3adbda04607a80051c14fc234b35e1649730386eb40",
+      "sha256": "e3d5ce67885fb07de0e55ef195ab4debce5146409485b8d466bd6a70f82e9bb1",
       "images": true,
       "stdout": "private\n1\n"
     }

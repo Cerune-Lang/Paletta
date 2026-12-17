@@ -7,11 +7,11 @@ Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, laun
 | Case setting | Routes | Examples |
 | --- | --- | --- |
 | Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru) |
-| `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru) |
+| `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru), [row copy](examples/matrix.ceru) |
 
 ## Prepare a trusted compiler
 
-Use Windows x64 or Linux x64. Build the [development compiler](https://github.com/Cerune-Lang/Cerune/commit/5741aab28f6d0bd4a81bba2f6a43a3a9d941530b) with source pipes and subprocess memory limits. In the Cerune checkout run the following command and put target/release on PATH.
+Use Windows x64 or Linux x64. Build the [development compiler](https://github.com/Cerune-Lang/Cerune/commit/ceab7599b16b861fc986a7242d2c39aa31857344) with source pipes and subprocess memory limits. In the Cerune checkout run the following command and put target/release on PATH.
 
 ```sh
 cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
@@ -25,7 +25,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and four libraries for Luve (`json`, `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) checks JSON, evidence, addition, division by zero and array indexing on four routes without launching children.
+The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and four libraries for Luve (`json`, `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) checks JSON, evidence, addition, division by zero, array indexing and row copies on four routes without launching children.
 
 With v0.11.0, append `--case sum` or `--case stop` to the `project test` command above. [CI](.github/workflows/check.yml) checks the sum, output before division by zero and stop location on all four routes. The JSON code uses `str::slice` from the development compiler.
 
@@ -35,13 +35,13 @@ From the Paletta checkout choose one setup below. Supply trusted absolute paths 
 
 ```powershell
 New-Item -ItemType Directory target/empty
-$pin = "59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d"
+$pin = "b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40"
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
 ```
 
 ```sh
 mkdir -p target/empty
-pin=59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d
+pin=b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
 ```
 
@@ -57,7 +57,14 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 
 [array.ceru](examples/array.ceru) prints `["青空"]` and a newline, then stops at `a[1]`. All six routes must agree on those 11 bytes, the reason, the expression span and NodeId.
 
-Setting `"images": true` in the [plan](examples/plan.json) limits the source to 16 KiB. Paletta asks the registered compiler to build each image, checks the result and pipes the bytes to the same compiler. Each image includes the source, occupies up to 64 KiB and is rebuilt on replay. If a build fails, the row reports `"stage":"build"` and the record has `"agreement":null`. The image and compiler messages stay out of the record.
+The [matrix example](examples/matrix.ceru) copies a seating chart and changes the second seat in the original from 2 to 8. In the verify and replay commands above, replace array with matrix and array.record.json with matrix.record.json. All six routes must print the changed row followed by the saved one.
+
+```text
+[[1, 8, 3]]
+[[1, 2, 3]]
+```
+
+Setting `"images": true` in the [plan](examples/plan.json) limits the source to 16 KiB. Paletta asks the registered compiler to build each image, checks the result and pipes the bytes to the same compiler. Each image includes the source, occupies up to 128 KiB and is rebuilt on replay. If a build fails, the row reports `"stage":"build"` and the record has `"agreement":null`. The image and compiler messages stay out of the record.
 
 [stop.ceru](examples/stop.ceru) prints 海 and a newline (four bytes), then divides by zero at 5 / n. Each route must stop there with that output and the same diagnostic including NodeId. [sum](examples/sum.ceru) expects 16 and a newline.
 
@@ -89,6 +96,6 @@ Confirm the origin of the records using a trusted CI run or a local build. To ex
 3. Add each new input and replay filename to `file-read` under `[run.paletta]`. Add only new record names to `file-create`. Review the new digest.
 4. [Luve](https://github.com/Cerune-Lang/Luve) can run a named case with paletta_verify using the same plan.
 
-The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. Cases have EOF on stdin and no external grants. The first version rejects import even in comments. Each child process gets five seconds. Both streams must total at most 64 KiB, with capture limited to 64 KiB per stream. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
+The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. Cases have EOF on stdin and no external grants. The first version rejects import even in comments. Each child process gets five seconds. During program execution the two streams must total at most 64 KiB, with capture limited to 64 KiB per stream. Image builds reserve 128 KiB for stdout and 4 KiB for stderr. If you have an older process.json, run configure in an empty directory to create a new one. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
 
 Follow [the workflow](.github/workflows/check.yml) to exercise [JSON](tests/json.ceru), [four- and six-route comparison and replay](tests/verify.ceru) and [wrong results, stop sites and limits](tests/rejections.ceru).

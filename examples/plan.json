@@ -25,6 +25,12 @@
         "code": "array-index-out-of-bounds",
         "expression": "a[1]"
       }
+    },
+    "matrix": {
+      "source": "matrix.ceru",
+      "sha256": "92479069b939e9c340cb16c0c794b183154f9f74892252d4aa5344aef3d7e622",
+      "images": true,
+      "stdout": "[[1, 8, 3]]\n[[1, 2, 3]]\n"
     }
   }
 }
