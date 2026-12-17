@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: Cerune-Lang/Cerune
-          ref: 53c8cd7560b5ed6ff84167348603490460b0a0f8
+          ref: 5741aab28f6d0bd4a81bba2f6a43a3a9d941530b
           path: target/compiler
           persist-credentials: false
       - name: Build the pinned compiler and supervisor
@@ -63,7 +63,7 @@ jobs:
           $empty = (New-Item -ItemType Directory target/empty).FullName
           $ce = $env:CERUNE_BIN
           $config = @('project','run','configure','--manifest','Cerune.toml','--allow-read','.','--route','vm',
-                      '--permissions-sha256','eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986','--file-root','target','--')
+                      '--permissions-sha256','59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d','--file-root','target','--')
           if ($IsWindows) {
             & $ce @config windows $ce $empty
           } else {
@@ -74,18 +74,23 @@ jobs:
         shell: pwsh
         run: |
           $ce = $env:CERUNE_BIN
-          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986')
+          $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d')
           $worker = @('--process-config','target/process.json')
           foreach ($route in 'hir','mir','ssa','vm') {
             $out = & $ce project run check-replay @common --route $route @worker --file-root examples
             if ($LASTEXITCODE -or $out -ne 'ok') { throw "$route comparison" }
           }
           $app = @('project','run','paletta') + $common + @('--route','vm') + $worker + @('--file-root','examples','--')
-          $record = & $ce @app verify plan.json stop stop.record.json
-          if ($LASTEXITCODE -or !($record | ConvertFrom-Json).passed) { throw "verify" }
-          $replay = & $ce @app replay plan.json stop stop.record.json
+          $record = & $ce @app verify plan.json array array.record.json
+          if ($LASTEXITCODE) { throw "verify" }
+          $evidence = $record | ConvertFrom-Json
+          if (!$evidence.passed -or ($evidence.routes.route -join ',') -cne 'hir,mir,ssa,vm,saved-ir,saved-vm') { throw "routes" }
+          foreach ($row in $evidence.routes) {
+            if ($row.stdout_bytes -ne 11 -or $row.stop.code -ne 'array-index-out-of-bounds' -or $row.stop.start -ne 98 -or $row.stop.end -ne 102 -or $row.stop.node -ne $evidence.routes[0].stop.node) { throw "$($row.route) output or stop" }
+          }
+          $replay = & $ce @app replay plan.json array array.record.json
           if ($LASTEXITCODE -or $record -cne $replay) { throw "replay" }
-          foreach ($case in 'wrong','site','reason','output-limit','timeout') {
+          foreach ($case in 'wrong','site','reason','output-limit','timeout','build') {
             $result = & $ce project run check-rejection @common --route vm @worker --file-root tests/data -- $case
             if ($LASTEXITCODE -or $result -ne 'ok') { throw "$case failed" }
           }
@@ -104,7 +109,7 @@ jobs:
           Copy-Item -LiteralPath examples/cisa/plan.json -Destination $root
           Copy-Item -LiteralPath target/cisa/src/cpu.ceru -Destination "$root/program.ceru"
           $cli = @('project','run','paletta','--manifest','Cerune.toml','--allow-read','.','--route','vm',
-                   '--permissions-sha256','eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986',
+                   '--permissions-sha256','59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d',
                    '--file-root',$root,'--process-config','target/process.json','--')
           $record = & $env:CERUNE_BIN @cli verify plan.json cisa program.record.json
           if ($LASTEXITCODE -or !($record | ConvertFrom-Json).passed) { throw 'Cisa comparison' }

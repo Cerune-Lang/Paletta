@@ -4,16 +4,14 @@
 
 Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, launches the processes, judges results and replays records entirely in Cerune.
 
-```text
-plan.json → verify names and hashes → same bytes → HIR ─┐
-                                                  MIR ─┤
-                                                  SSA ─┤→ compare to expectations → record
-                                                  VM ──┘
-```
+| Case setting | Routes | Examples |
+| --- | --- | --- |
+| Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru) |
+| `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru) |
 
 ## Prepare a trusted compiler
 
-Use Windows x64 or Linux x64. Build the [development compiler](https://github.com/Cerune-Lang/Cerune/commit/53c8cd7560b5ed6ff84167348603490460b0a0f8) with source pipes and subprocess memory limits. In the Cerune checkout run the following command and put target/release on PATH.
+Use Windows x64 or Linux x64. Build the [development compiler](https://github.com/Cerune-Lang/Cerune/commit/5741aab28f6d0bd4a81bba2f6a43a3a9d941530b) with source pipes and subprocess memory limits. In the Cerune checkout run the following command and put target/release on PATH.
 
 ```sh
 cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
@@ -27,7 +25,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and four libraries for Luve (`json`, `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) checks JSON, addition and division by zero on four routes without launching children.
+The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and four libraries for Luve (`json`, `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) checks JSON, evidence, addition, division by zero and array indexing on four routes without launching children.
 
 With v0.11.0, append `--case sum` or `--case stop` to the `project test` command above. [CI](.github/workflows/check.yml) checks the sum, output before division by zero and stop location on all four routes. The JSON code uses `str::slice` from the development compiler.
 
@@ -37,31 +35,35 @@ From the Paletta checkout choose one setup below. Supply trusted absolute paths 
 
 ```powershell
 New-Item -ItemType Directory target/empty
-$pin = "eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986"
+$pin = "59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d"
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
 ```
 
 ```sh
 mkdir -p target/empty
-pin=eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986
+pin=59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
 ```
 
 [configure.ceru](src/configure.ceru) creates target/process.json with one registration named compiler. Use the matching Linux supervisor. A failed memory enforcement probe prevents launch. For Linux on Windows use WSL 2.
 
-## Compare four routes
+## Compare results
 
 ```sh
 cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- list plan.json
-cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
-cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json array array.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json array array.record.json
 ```
+
+[array.ceru](examples/array.ceru) prints `["青空"]` and a newline, then stops at `a[1]`. All six routes must agree on those 11 bytes, the reason, the expression span and NodeId.
+
+Setting `"images": true` in the [plan](examples/plan.json) limits the source to 16 KiB. Paletta asks the registered compiler to build each image, checks the result and pipes the bytes to the same compiler. Each image includes the source, occupies up to 64 KiB and is rebuilt on replay. If a build fails, the row reports `"stage":"build"` and the record has `"agreement":null`. The image and compiler messages stay out of the record.
 
 [stop.ceru](examples/stop.ceru) prints 海 and a newline (four bytes), then divides by zero at 5 / n. Each route must stop there with that output and the same diagnostic including NodeId. [sum](examples/sum.ceru) expects 16 and a newline.
 
 | JSON field | Meaning |
 | --- | --- |
-| passed | True only when all four results agree and meet the expectations. Automation must check command success and this field. |
+| passed | True only when all selected routes agree and meet the expectations. Automation must check command success and this field. |
 | agreement | Identical output, diagnostics and exit codes across routes. Null for incomplete checks such as a timeout. |
 | stop | Matched reason, NodeId and the half-open UTF-8 byte range of the stopping expression. |
 
@@ -87,6 +89,6 @@ Confirm the origin of the records using a trusted CI run or a local build. To ex
 3. Add each new input and replay filename to `file-read` under `[run.paletta]`. Add only new record names to `file-create`. Review the new digest.
 4. [Luve](https://github.com/Cerune-Lang/Luve) can run a named case with paletta_verify using the same plan.
 
-The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. Cases have EOF on stdin and no external grants. The first version rejects import even in comments. Each route gets five seconds. Both streams must total at most 64 KiB, with capture limited to 64 KiB per stream. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
+The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. Cases have EOF on stdin and no external grants. The first version rejects import even in comments. Each child process gets five seconds. Both streams must total at most 64 KiB, with capture limited to 64 KiB per stream. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
 
-Follow [the workflow](.github/workflows/check.yml) to exercise [JSON](tests/json.ceru), [route comparison and replay](tests/verify.ceru) and [wrong results, stop sites and limits](tests/rejections.ceru).
+Follow [the workflow](.github/workflows/check.yml) to exercise [JSON](tests/json.ceru), [four- and six-route comparison and replay](tests/verify.ceru) and [wrong results, stop sites and limits](tests/rejections.ceru).

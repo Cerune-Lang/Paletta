@@ -1,0 +1,5 @@
+fn main() -> void {
+    a: [string] = array_copy([concat("青", "空")]);
+    print(a);
+    print(a[1]);
+}

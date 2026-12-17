@@ -22,6 +22,14 @@ termination = "runtime-stop"
 stdout = "海\n"
 stop = { family = "runtime-v1", code = "division-by-zero", source = "examples/stop.ceru", line = 4, column = 11 }
 
+[tests.array]
+target = "array"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.array.expect]
+termination = "runtime-stop"
+stdout = "[\"青空\"]\n"
+stop = { family = "runtime-v1", code = "array-index-out-of-bounds", source = "examples/array.ceru", line = 4, column = 11 }
+
 [tests.evidence]
 target = "evidence-test"
 routes = ["hir", "mir", "ssa", "vm"]

@@ -5,8 +5,11 @@ import "std:string" as str;
 import "std:process" as p;
 import "std:process::run" as child;
 
-// The helper binary and all four route names are fixed by the operator and this file.
-fn args(route: string) -> [string] {
+// The operator registers the compiler. Only the plan selects additional routes.
+fn args(route: string, image: string) -> [string] {
+    if image != "" {
+        return array_copy(["run-image", image, "--image-stdin", "--diagnostic-format", "runtime-v1"]);
+    }
     if route == "ssa" {
         return array_copy(["run-mir", "--source-stdin", "--ssa", "--diagnostic-format", "runtime-v1"]);
     }
@@ -20,8 +23,8 @@ fn args(route: string) -> [string] {
     return array_copy([command, "--source-stdin", "--diagnostic-format", "runtime-v1"]);
 }
 
-fn invoke(source: string, route: string) -> p::Outcome {
-    return child::run(p::Request { target: "compiler", arguments: args(route), stdin: str::to_bytes(source), stdout_limit: 65536, stderr_limit: 65536, timeout_ms: 5000, });
+fn invoke(input: [u8], arguments: [string]) -> p::Outcome {
+    return child::run(p::Request { target: "compiler", arguments: arguments, stdin: input, stdout_limit: 65536, stderr_limit: 65536, timeout_ms: 5000, });
 }
 
 fn text(bytes: [u8]) -> string {
@@ -96,21 +99,40 @@ fn describe_stop(item: plan::Case, id: string) -> string {
 }
 
 fn check(item: plan::Case, identity: string) -> Verdict {
-    routes: [string; 4] = ["hir", "mir", "ssa", "vm"];
+    routes: = record::routes(item.images);
     mut first_exit: i64 = 0;
     mut first_output: string = "";
     mut first_error: string = "";
     mut agree: bool = true;
     mut ok: bool = true;
     mut rows: string = "[";
-    for (mut i: i64 = 0; i < 4; i = i + 1) {
-        route: = routes[i];
-        actual: = invoke(item.source, route);
-        exit: = plan::exited(actual.report);
-        length: = array_len(actual.stdout);
+    for (i: i64, route: string in borrow routes) {
         if i > 0 {
             rows = concat(rows, ",");
         }
+        mut input: [u8] = str::to_bytes(item.source);
+        mut kind: string = "";
+        if route == "saved-ir" {
+            kind = "ir";
+        } else if route == "saved-vm" {
+            kind = "vm";
+        }
+        if kind != "" {
+            built: = invoke(input, array_copy(["build", kind, "--source-stdin", "--include-sources", "--stdout"]));
+            status: = plan::exited(built.report);
+            if status != 0 || array_len(built.stderr) != 0 || array_len(built.stdout) == 0 {
+                mut reason: string = "build-failed";
+                if status < 0 {
+                    reason = interrupted(built.report);
+                }
+                return Verdict { passed: false, record: j::join(array_copy([identity, ",\"routes\":", rows, "{\"route\":", j::quote(route), ",\"stage\":\"build\",\"status\":", j::quote(reason), "}],\"agreement\":null,\"passed\":false}"])) };
+            }
+            // The image includes source text. Only the registered compiler receives it.
+            input = built.stdout;
+        }
+        actual: = invoke(input, args(route, kind));
+        exit: = plan::exited(actual.report);
+        length: = array_len(actual.stdout);
         rows = concat(rows, record::row(route, length));
         if exit < 0 || length + array_len(actual.stderr) > 65536 {
             mut status: string = interrupted(actual.report);

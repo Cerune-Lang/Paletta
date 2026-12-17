@@ -4,17 +4,14 @@
 
 同じ Cerune のソースを HIR・MIR・SSA・VM で実行し、期待した出力と停止位置を確かめます。計画の読取り、起動、照合、再現はすべて Cerune で書いています。
 
-```text
-plan.json → 名前と SHA-256 を確認 → 同じバイト列を4回渡す
-                                    ├ HIR ─┐
-                                    ├ MIR ─┤
-                                    ├ SSA ─┤→ 期待値と比較 → 検証記録
-                                    └ VM ──┘
-```
+| 検証計画の指定 | 実行する経路 | 作例 |
+| --- | --- | --- |
+| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru) |
+| `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru) |
 
 ## 準備
 
-Windows x64 または Linux x64 を使います。標準入力からのソース実行と子プロセスのメモリ制限を含む [Cerune の開発版](https://github.com/Cerune-Lang/Cerune/commit/53c8cd7560b5ed6ff84167348603490460b0a0f8) が必要です。初めてビルドする場合は Cerune のディレクトリで次を実行し、生成された target/release を PATH に追加します。
+Windows x64 または Linux x64 を使います。標準入力からのソース実行と子プロセスのメモリ制限を含む [Cerune の開発版](https://github.com/Cerune-Lang/Cerune/commit/5741aab28f6d0bd4a81bba2f6a43a3a9d941530b) が必要です。初めてビルドする場合は Cerune のディレクトリで次を実行し、生成された target/release を PATH に追加します。
 
 ```sh
 cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
@@ -28,7 +25,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・加算・ゼロ除算を各4経路で照合します。
+[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・検証記録・加算・ゼロ除算・配列の添字を各4経路で照合します。
 
 配布版 v0.11.0 で試す場合は、上の `project test` の末尾に `--case sum` または `--case stop` を付けます。[CI](.github/workflows/check.yml) でも、加算結果とゼロ除算までの出力・停止位置を4経路で照合します。JSON の処理に使う `str::slice` は開発版に含まれます。
 
@@ -38,32 +35,36 @@ Paletta のディレクトリで設定用のフォルダと子プロセス用の
 
 ```powershell
 New-Item -ItemType Directory target/empty
-$pin = "eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986"
+$pin = "59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d"
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- windows (Get-Command cerune.exe).Source (Resolve-Path target/empty).Path
 ```
 
 ```sh
 mkdir -p target/empty
-pin=eccd3d1efe8a9b1071419836669ee332736cfcd9cd71bb89da04e0c71bc27986
+pin=59e735efb3eb57adb16eb7573da230d858ab2195c582759ec702fa7c2a63b84d
 cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
 ```
 
 [設定プログラム](src/configure.ceru) は target/process.json を新規作成します。登録する実行先は compiler の1件です。Linux では同じコミットの supervisor を使います。メモリ制限が効かない環境では子の起動を拒否します。Windows 上で Linux を試す場合は WSL 2 を選びます。
 
-## 4経路を試す
+## 実行結果を照合する
 
 ```sh
 cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- list plan.json
-cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json stop stop.record.json
-cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json stop stop.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- verify plan.json array array.record.json
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json array array.record.json
 ```
+
+[array.ceru](examples/array.ceru) は `["青空"]` と改行を出力し、次の `a[1]` で停止します。6経路とも先行出力の11バイト、理由、式の位置、NodeId を照合します。
+
+[計画](examples/plan.json) で `"images": true` を選ぶと、ソースの上限は16 KiBです。Paletta は登録済みのコンパイラで IR と VM 命令を生成し、各回の成功を確認してから標準入力で同じコンパイラに渡します。ソース全文を含む保存データは最大64 KiBで、再現時に作り直します。生成に失敗するとその経路の `stage` は `build`、全体の `agreement` は `null` になります。記録には判定に必要な数値と理由だけを残します。
 
 [stop.ceru](examples/stop.ceru) は「海」と改行の4バイトを出力し、5 / n でゼロ除算を起こします。4経路ともその式で停止し、先行出力、理由、NodeId を含む診断が一致すると合格です。[sum](examples/sum.ceru) の期待値は16と改行です。
 
 | JSON の値 | 意味 |
 | --- | --- |
-| passed | 期待値と4経路の一致を両方確認したときだけ true。自動試験ではコマンドの正常終了とこの値を確認します。 |
-| agreement | 4経路で出力・診断・終了値が一致したか。時間超過などで中断した場合は null。 |
+| passed | 期待値との一致と指定した全経路の一致を両方確認したときだけ true。自動試験ではコマンドの正常終了とこの値を確認します。 |
+| agreement | 指定した全経路で出力・診断・終了値が一致したか。時間超過などで中断した場合は null。 |
 | stop | 一致した診断の理由、NodeId、元の UTF-8 の開始位置と末尾の次の位置。 |
 
 記録名を省くと標準出力だけで確認できます。記録は新規作成で、再現には同じ計画とソース、コンパイラが必要です。v2 は各 SHA-256、判定、出力量、停止位置を記録します。本文や実行パスは手元に残し、共有前にハッシュも確認してください。旧 Python 版の記録を使う場合は[当時の版](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375)を使います。
@@ -90,4 +91,4 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 
 [実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。接続の許可は空で、プログラムの標準入力は EOF です。初版はコメントを含めて import のある作例を拒否します。各回の上限は5秒、出力は標準出力と標準エラーの合計64 KiBで判定します。取得自体は各64 KiBまでです。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を512 MiBに制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
 
-[CI の手順](.github/workflows/check.yml)で [JSON](tests/json.ceru)、[4経路と再現](tests/verify.ceru)、[誤答・停止理由・上限](tests/rejections.ceru) を試せます。
+[CI の手順](.github/workflows/check.yml)で [JSON](tests/json.ceru)、[4経路・6経路と再現](tests/verify.ceru)、[誤答・停止理由・上限](tests/rejections.ceru) を試せます。
