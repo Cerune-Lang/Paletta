@@ -3,6 +3,7 @@
   "cases": {
     "sum": {
       "source": "sum.ceru",
+      "images": true,
       "sha256": "30ed4973205ff1c4f8573672b04354e40409a8f1f1ee40352f2508a5a37068b7",
       "stdout": "16\n"
     },
@@ -13,6 +14,16 @@
       "stop": {
         "code": "division-by-zero",
         "expression": "5 / n"
+      }
+    },
+    "array": {
+      "source": "array.ceru",
+      "sha256": "c1ca0e1ef568a11972ef00300d5a6558e05423737df7917dce0ceb1b14749505",
+      "images": true,
+      "stdout": "[\"青空\"]\n",
+      "stop": {
+        "code": "array-index-out-of-bounds",
+        "expression": "a[1]"
       }
     }
   }

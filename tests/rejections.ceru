@@ -31,7 +31,12 @@ fn main() -> void {
             print("invalid");
             return;
         }
-        if c.name == "timeout" || c.name == "output-limit" {
+        if c.name == "build" {
+            if !contains(r.record, "\"stage\":\"build\",\"status\":\"build-failed\"") || !contains(r.record, "\"agreement\":null") || !contains(r.record, "saved-ir") || contains(r.record, "saved-vm") {
+                print("missing build failure");
+                return;
+            }
+        } else if c.name == "timeout" || c.name == "output-limit" {
             if !contains(r.record, j::quote(c.name)) || !contains(r.record, "\"agreement\":null") || contains(r.record, "\"route\":\"mir\"") {
                 print(r.record);
                 return;

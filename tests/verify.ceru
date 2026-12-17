@@ -1,10 +1,19 @@
 import "../lib/json.ceru" as json;
 import "../lib/plan.ceru" as plan;
 import "../lib/verify.ceru" as harness;
+import "std:string" as str;
+import "std:option" as opt;
+
+fn contains(text: string, term: string) -> bool {
+    opt::Option::<i64>::Some { value: i } = str::find(text, term) else {
+        return false;
+    };
+    return i >= 0;
+}
 
 fn main() -> void {
     p: = plan::load("plan.json");
-    if plan::list(p) != "[\"sum\",\"stop\"]" {
+    if plan::list(p) != "[\"sum\",\"stop\",\"array\"]" || plan::image_cases(p) != "[\"sum\",\"array\"]" {
         print("plan");
         return;
     }
@@ -12,6 +21,10 @@ fn main() -> void {
         first: = harness::verify(p, example.name, "");
         if !first.passed || !json::valid(first.record) {
             print("verify");
+            return;
+        }
+        if contains(first.record, "saved-ir") != example.images || contains(first.record, "saved-vm") != example.images || contains(first.record, "source_text") || contains(first.record, "青空") || contains(first.record, "array_copy") {
+            print("unexpected evidence");
             return;
         }
         again: = harness::verify(p, example.name, first.record);

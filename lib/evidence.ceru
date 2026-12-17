@@ -30,16 +30,23 @@ fn digest(s: string) -> bool {
     return true;
 }
 
+pub fn routes(images: bool) -> [string] {
+    if images {
+        return array_copy(["hir", "mir", "ssa", "vm", "saved-ir", "saved-vm"]);
+    }
+    return array_copy(["hir", "mir", "ssa", "vm"]);
+}
+
 // Compare the entire canonical success record, including order and byte counts.
 pub fn normal(record: string, name: string, plan: string, source: string, compiler: string, length: i64) -> bool {
     if !digest(plan) || !digest(source) || !digest(compiler) || length < 0 || length > 65536 {
         return false;
     }
-    routes: [string; 4] = ["hir", "mir", "ssa", "vm"];
+    names: = routes(false);
     mut rows: string = "[";
-    for (mut i: i64 = 0; i < 4; i = i + 1) {
+    for (i: i64, route: string in borrow names) {
         if i > 0 { rows = concat(rows, ","); }
-        rows = j::join(array_copy([rows, row(routes[i], length), outcome(0, true, true, "null")]));
+        rows = j::join(array_copy([rows, row(route, length), outcome(0, true, true, "null")]));
     }
     return record == finish(header(name, plan, source, compiler), rows, true, true);
 }

@@ -47,6 +47,10 @@ entry = "examples/sum.ceru"
 kind = "test"
 entry = "examples/stop.ceru"
 
+[targets.array]
+kind = "test"
+entry = "examples/array.ceru"
+
 # Live checks require an explicit file root and compiler registration.
 [targets.check-replay]
 kind = "application"

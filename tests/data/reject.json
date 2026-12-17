@@ -33,6 +33,12 @@
         "code": "integer-overflow",
         "expression": "2 / n"
       }
+    },
+    "build": {
+      "source": "not-saved.ceru",
+      "sha256": "ca02ec1670f1e51be55df3adbda04607a80051c14fc234b35e1649730386eb40",
+      "images": true,
+      "stdout": "private\n1\n"
     }
   }
 }

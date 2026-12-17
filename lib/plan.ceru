@@ -13,6 +13,7 @@ pub type Case {
     reason: string,
     start: i64,
     end: i64,
+    images: bool,
 }
 
 pub type Plan {
@@ -91,7 +92,7 @@ pub fn fingerprint() -> string {
 }
 
 pub fn empty() -> Plan {
-    none: = Case { name: "", source: "", sha: "", output: "", reason: "", start: 0, end: 0 };
+    none: = Case { name: "", source: "", sha: "", output: "", reason: "", start: 0, end: 0, images: false };
     return Plan { compiler: "", hash: "", cases: array_repeat::<Case>(none, 0) };
 }
 
@@ -147,16 +148,24 @@ pub fn load(filename: string) -> Plan {
         if !name_ok(name) || !spec.valid || !str::ends_with(file, ".ceru") || !name_ok(json::part(file, 0, byte_len(file) - 5)) || byte_len(sha) != 64 || stdout == "" || stdout[0] != 34u8 {
             return empty();
         }
+        images: = json::raw(spec, "images");
+        if images != "" && images != "true" && images != "false" {
+            return empty();
+        }
+        mut fields: i64 = 3;
+        if images != "" {
+            fields = fields + 1;
+        }
         stop: = json::raw(spec, "stop");
         mut code: string = "";
         mut start: i64 = 0;
         mut end: i64 = 0;
         source: = fs::read_text(file, 65536);
-        if index(source, "import") >= 0 || digest("--stdin", source) != sha {
+        if (images == "true" && byte_len(source) > 16384) || index(source, "import") >= 0 || digest("--stdin", source) != sha {
             return empty();
         }
         if stop == "" {
-            if array_len(spec.names) != 3 {
+            if array_len(spec.names) != fields {
                 return empty();
             }
         } else {
@@ -164,20 +173,31 @@ pub fn load(filename: string) -> Plan {
             code = json::field(target, "code");
             term: = json::field(target, "expression");
             start = position(source, term);
-            if array_len(spec.names) != 4 || !target.valid || array_len(target.names) != 2 || !name_ok(code) || start < 0 {
+            if array_len(spec.names) != fields + 1 || !target.valid || array_len(target.names) != 2 || !name_ok(code) || start < 0 {
                 return empty();
             }
             end = start + byte_len(term);
         }
-        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: json::decode(stdout), reason: code, start: start, end: end });
+        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: json::decode(stdout), reason: code, start: start, end: end, images: images == "true" });
     }
     return Plan { compiler: id, hash: hash, cases: cases };
 }
 
 pub fn list(plan: Plan) -> string {
+    return names(plan, false);
+}
+
+pub fn image_cases(plan: Plan) -> string {
+    return names(plan, true);
+}
+
+fn names(plan: Plan, only_images: bool) -> string {
     mut names: string = "[";
     for (i: i64, item: Case in borrow plan.cases) {
-        if i > 0 {
+        if only_images && !item.images {
+            continue;
+        }
+        if names != "[" {
             names = concat(names, ",");
         }
         names = concat(names, json::quote(item.name));
