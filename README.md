@@ -11,11 +11,7 @@
 
 ## 準備
 
-Windows x64 または Linux x64 を使います。標準入力からのソース実行と子プロセスのメモリ制限を含む [Cerune の開発版](https://github.com/Cerune-Lang/Cerune/commit/ceab7599b16b861fc986a7242d2c39aa31857344) が必要です。初めてビルドする場合は Cerune のディレクトリで次を実行し、生成された target/release を PATH に追加します。
-
-```sh
-cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
-```
+Windows x64 または Linux x64 用の [Cerune v0.12.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.12.0) から `cerune-kit` を展開し、`cerune` のあるディレクトリを PATH に加えます。
 
 ## プロジェクトを確認する
 
@@ -27,7 +23,7 @@ cerune project plan paletta --manifest Cerune.toml --route vm
 
 [登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・検証記録・加算・ゼロ除算・配列の添字・行のコピーを各4経路で照合します。
 
-配布版 v0.11.0 で試す場合は、上の `project test` の末尾に `--case sum` または `--case stop` を付けます。[CI](.github/workflows/check.yml) でも、加算結果とゼロ除算までの出力・停止位置を4経路で照合します。JSON の処理に使う `str::slice` は開発版に含まれます。
+[CI](.github/workflows/check.yml) は加算結果とゼロ除算までの出力・停止位置を4経路で照合します。v0.11.0 でも、上の `project test` に `--case sum` または `--case stop` を付けてこの2例を試せます。
 
 次の例では、[読取り・新規作成・起動の許可](Cerune.permissions.toml) を確認してから、`project plan` が表示した SHA-256 を使います。以下の値は同梱版です。変更したときは許可する名前を確認して値を更新してください。
 
@@ -42,10 +38,10 @@ cerune project run configure --manifest Cerune.toml --allow-read . --route vm --
 ```sh
 mkdir -p target/empty
 pin=b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40
-cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" "$(dirname "$(command -v cerune)")/process-runtime/bin/cerune-process-supervisor"
 ```
 
-[設定プログラム](src/configure.ceru) は target/process.json を新規作成します。登録する実行先は compiler の1件です。Linux では同じコミットの supervisor を使います。メモリ制限が効かない環境では子の起動を拒否します。Windows 上で Linux を試す場合は WSL 2 を選びます。
+[設定プログラム](src/configure.ceru) は target/process.json を新規作成します。登録する実行先は compiler の1件です。Linux では同じキットの監督用プログラムがメモリ制限を確認してから子を起動します。Windows 上で Linux を試す場合は WSL 2 を選びます。
 
 ## 実行結果を照合する
 
