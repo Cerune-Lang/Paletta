@@ -21,10 +21,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install the published reference compiler
-        uses: Cerune-Lang/setup-cerune@664badd0a1afaf8ac2e21f21433e4808cb8a173f
+      - name: Install Cerune and its matching process runtime
+        id: compiler
+        uses: Cerune-Lang/setup-cerune@24c96657c764d3f2a61749d9f3815464ad10cae2
         with:
-          version: '0.11.0'
+          version: '0.12.0'
       - name: Run registered Paletta examples on the published kit
         shell: pwsh
         run: |
@@ -34,21 +35,12 @@ jobs:
             cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case $caseName
             if ($LASTEXITCODE) { throw "published compiler failed $caseName" }
           }
-      # The published kit predates --source-stdin and process memory limits.
-      - uses: actions/checkout@v6
-        with:
-          repository: Cerune-Lang/Cerune
-          ref: ceab7599b16b861fc986a7242d2c39aa31857344
-          path: target/compiler
-          persist-credentials: false
-      - name: Build the pinned compiler and supervisor
-        working-directory: target/compiler
-        run: cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
       - name: Validate targets and run the four-route test plan
         shell: pwsh
+        env:
+          CERUNE_BIN: ${{ steps.compiler.outputs.cerune }}
         run: |
-          $exe = if ($IsWindows) { "cerune.exe" } else { "cerune" }
-          $ce = (Resolve-Path "target/compiler/target/release/$exe").Path
+          $ce = $env:CERUNE_BIN
           & $ce project check --manifest Cerune.toml --allow-read . --sources
           if ($LASTEXITCODE) { throw "project check" }
           & $ce project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read .
@@ -59,15 +51,15 @@ jobs:
       - name: Prepare the registered compiler
         shell: pwsh
         run: |
-          $bin = (Resolve-Path target/compiler/target/release).Path
-          $empty = (New-Item -ItemType Directory target/empty).FullName
+          $bin = Split-Path -Parent $env:CERUNE_BIN
+          $empty = (New-Item -ItemType Directory -Force target/empty).FullName
           $ce = $env:CERUNE_BIN
           $config = @('project','run','configure','--manifest','Cerune.toml','--allow-read','.','--route','vm',
                       '--permissions-sha256','b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40','--file-root','target','--')
           if ($IsWindows) {
             & $ce @config windows $ce $empty
           } else {
-            & $ce @config linux $ce $empty "$bin/examples/subprocess_linux_supervisor"
+            & $ce @config linux $ce $empty "$bin/process-runtime/bin/cerune-process-supervisor"
           }
           if ($LASTEXITCODE -or !(Test-Path target/process.json)) { throw "configuration failed" }
       - name: Compare live children and replay the record

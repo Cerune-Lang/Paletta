@@ -11,11 +11,7 @@ Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, laun
 
 ## Prepare a trusted compiler
 
-Use Windows x64 or Linux x64. Build the [development compiler](https://github.com/Cerune-Lang/Cerune/commit/ceab7599b16b861fc986a7242d2c39aa31857344) with source pipes and subprocess memory limits. In the Cerune checkout run the following command and put target/release on PATH.
-
-```sh
-cargo build --locked --release --bin cerune --example subprocess_linux_supervisor
-```
+Extract the Windows x64 or Linux x64 `cerune-kit` from [Cerune v0.12.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.12.0) and put the directory containing `cerune` on PATH.
 
 ## Inspect the project
 
@@ -27,7 +23,7 @@ cerune project plan paletta --manifest Cerune.toml --route vm
 
 The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and four libraries for Luve (`json`, `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) checks JSON, evidence, addition, division by zero, array indexing and row copies on four routes without launching children.
 
-With v0.11.0, append `--case sum` or `--case stop` to the `project test` command above. [CI](.github/workflows/check.yml) checks the sum, output before division by zero and stop location on all four routes. The JSON code uses `str::slice` from the development compiler.
+[CI](.github/workflows/check.yml) compares the sum, output before division by zero and stop location across four routes. On v0.11.0, append `--case sum` or `--case stop` to `project test` above to run these two examples.
 
 Review the [file and process permissions](Cerune.permissions.toml) and compare the SHA-256 reported by `project plan` with the value below. After editing permissions, review the requested names before updating the digest.
 
@@ -42,7 +38,7 @@ cerune project run configure --manifest Cerune.toml --allow-read . --route vm --
 ```sh
 mkdir -p target/empty
 pin=b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40
-cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" /path/to/target/release/examples/subprocess_linux_supervisor
+cerune project run configure --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root target -- linux "$(command -v cerune)" "$PWD/target/empty" "$(dirname "$(command -v cerune)")/process-runtime/bin/cerune-process-supervisor"
 ```
 
 [configure.ceru](src/configure.ceru) creates target/process.json with one registration named compiler. Use the matching Linux supervisor. A failed memory enforcement probe prevents launch. For Linux on Windows use WSL 2.
