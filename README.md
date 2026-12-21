@@ -78,6 +78,17 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 
 記録名を省くと標準出力だけで確認できます。記録は新規作成で、再現には同じ計画とソース、コンパイラが必要です。v2 は各 SHA-256、判定、出力量、停止位置を記録します。本文や実行パスは手元に残し、共有前にハッシュも確認してください。旧 Python 版の記録を使う場合は[当時の版](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375)を使います。
 
+### 保存した Paletta で同じ記録を確かめる
+
+例として、公開版 v0.12.0 で上の `verify` を実行して作った `examples/array.record.json` を使います。`target/process.json` に登録したコンパイラはそのままにして、以下の2行は [Cerune の開発版 616d271e](https://github.com/Cerune-Lang/Cerune/blob/616d271e6adab632412e37d788bf3c993a7f9e1f/docs/design/owned-routes.ja.md#保存したアプリで子プロセスを実行する) で実行します。Paletta 自体を IR に保存して起動し、配列の例を先ほどと同じ6経路で検証します。
+
+```sh
+cerune project build ir paletta --manifest Cerune.toml --allow-read . --include-sources -o target/paletta.ir.json
+cerune run-image ir target/paletta.ir.json --manifest Cerune.toml --target paletta --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json array array.record.json
+```
+
+`replay` は登録したコンパイラをもう一度起動します。成功時は元の記録と同じ JSON が出力され、`passed` と `agreement` がともに `true` になります。保存 VM でも試すには、両方の行で `ir` を `vm` に置き換えてください。ファイル名は `target/paletta.vm.json` になります。
+
 ## 仮想 CPU とカーネルの記録を読む
 
 1. 空の `target/rom` に[計画](examples/cisa/plan.json)を置き、[Cisa の cpu.ceru](https://github.com/Cerune-Lang/Cisa/blob/6ee672a9bb2fa57e00bf0363f7479b25648f3a4d/src/cpu.ceru) を LF のまま `program.ceru` として保存します。
