@@ -124,20 +124,39 @@ fn position(source: string, expression: string) -> i64 {
     return lo;
 }
 
+pub enum Load {
+    Ready { book: Plan },
+    Invalid,
+    CompilerDigestFailed,
+    PlanDigestFailed,
+    SourceDigestFailed,
+}
+
+// Preserve the empty-plan result for callers that only need success or failure.
 pub fn load(filename: string) -> Plan {
+    Load::Ready { book: book } = load_checked(filename) else {
+        return empty();
+    };
+    return book;
+}
+
+pub fn load_checked(filename: string) -> Load {
     body: = fs::read_text(filename, 262144);
     doc: = json::object(body);
     if !doc.valid || array_len(doc.names) != 2 || json::field(doc, "schema") != "paletta-plan-v1" {
-        return empty();
+        return Load::Invalid {};
     }
     rows: = json::object(json::raw(doc, "cases"));
     if !rows.valid || array_len(rows.names) == 0 {
-        return empty();
+        return Load::Invalid {};
     }
     id: = fingerprint();
+    if id == "" {
+        return Load::CompilerDigestFailed {};
+    }
     hash: = digest("--stdin", body);
-    if id == "" || hash == "" {
-        return empty();
+    if hash == "" {
+        return Load::PlanDigestFailed {};
     }
     mut cases: [Case] = empty().cases;
     for (i: i64, name: string in borrow rows.names) {
@@ -146,11 +165,11 @@ pub fn load(filename: string) -> Plan {
         sha: = json::field(spec, "sha256");
         stdout: = json::raw(spec, "stdout");
         if !name_ok(name) || !spec.valid || !str::ends_with(file, ".ceru") || !name_ok(json::part(file, 0, byte_len(file) - 5)) || byte_len(sha) != 64 || stdout == "" || stdout[0] != 34u8 {
-            return empty();
+            return Load::Invalid {};
         }
         images: = json::raw(spec, "images");
         if images != "" && images != "true" && images != "false" {
-            return empty();
+            return Load::Invalid {};
         }
         mut fields: i64 = 3;
         if images != "" {
@@ -161,12 +180,19 @@ pub fn load(filename: string) -> Plan {
         mut start: i64 = 0;
         mut end: i64 = 0;
         source: = fs::read_text(file, 65536);
-        if (images == "true" && byte_len(source) > 16384) || index(source, "import") >= 0 || digest("--stdin", source) != sha {
-            return empty();
+        if (images == "true" && byte_len(source) > 16384) || index(source, "import") >= 0 {
+            return Load::Invalid {};
+        }
+        actual: = digest("--stdin", source);
+        if actual == "" {
+            return Load::SourceDigestFailed {};
+        }
+        if actual != sha {
+            return Load::Invalid {};
         }
         if stop == "" {
             if array_len(spec.names) != fields {
-                return empty();
+                return Load::Invalid {};
             }
         } else {
             target: = json::object(stop);
@@ -174,13 +200,13 @@ pub fn load(filename: string) -> Plan {
             term: = json::field(target, "expression");
             start = position(source, term);
             if array_len(spec.names) != fields + 1 || !target.valid || array_len(target.names) != 2 || !name_ok(code) || start < 0 {
-                return empty();
+                return Load::Invalid {};
             }
             end = start + byte_len(term);
         }
         cases = array_append(cases, Case { name: name, source: source, sha: sha, output: json::decode(stdout), reason: code, start: start, end: end, images: images == "true" });
     }
-    return Plan { compiler: id, hash: hash, cases: cases };
+    return Load::Ready { book: Plan { compiler: id, hash: hash, cases: cases } };
 }
 
 pub fn list(plan: Plan) -> string {

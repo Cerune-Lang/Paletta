@@ -53,6 +53,10 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json array array.record.json
 ```
 
+Even `list` asks the registered compiler for SHA-256 digests. For `compiler-digest-failed`, check `--process-config` and the `compiler` target first. The codes `plan-digest-failed` and `source-digest-failed` identify which file the compiler could not hash. For `invalid-plan`, check the plan format and whether the source matches its recorded digest.
+
+Library callers can inspect the result of [`plan::load_checked`](lib/plan.ceru) for the same reasons. The existing `plan::load` returns an empty plan on failure.
+
 [array.ceru](examples/array.ceru) prints `["青空"]` and a newline, then stops at `a[1]`. All six routes must agree on those 11 bytes, the reason, the expression span and NodeId.
 
 The [matrix example](examples/matrix.ceru) copies a seating chart and changes the second seat in the original from 2 to 8. In the verify and replay commands above, replace array with matrix and array.record.json with matrix.record.json. All six routes must print the changed row followed by the saved one.

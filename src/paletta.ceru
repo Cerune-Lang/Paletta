@@ -17,11 +17,16 @@ fn main() -> void {
         print(run::error("usage").record);
         return;
     }
-    book: = plan::load(arg(1));
-    if book.compiler == "" {
-        print(run::error("invalid-plan").record);
-        return;
+    match plan::load_checked(arg(1)) {
+        plan::Load::Ready { book: book } => { execute(book, mode, n); },
+        plan::Load::Invalid {} => { print(run::error("invalid-plan").record); },
+        plan::Load::CompilerDigestFailed {} => { print(run::error("compiler-digest-failed").record); },
+        plan::Load::PlanDigestFailed {} => { print(run::error("plan-digest-failed").record); },
+        plan::Load::SourceDigestFailed {} => { print(run::error("source-digest-failed").record); },
     }
+}
+
+fn execute(book: plan::Plan, mode: string, n: i64) -> void {
     if mode == "list" {
         print(plan::list(book));
         return;
