@@ -1,5 +1,32 @@
 schema = 1
 
+[tests.configure-usage]
+target = "configure"
+routes = ["hir", "mir", "ssa", "vm"]
+args = ["linux", "/example folder/cerune", "/example folder/empty"]
+[tests.configure-usage.expect]
+termination = "normal"
+stdout = "Expected windows COMPILER EMPTY_DIR or linux COMPILER EMPTY_DIR SUPERVISOR\n"
+
+# The paths are test data. project test has no output directory for process.json.
+[tests.configure-windows]
+target = "configure"
+routes = ["hir", "mir", "ssa", "vm"]
+args = ['windows', 'C:\example folder\cerune.exe', 'C:\example folder\empty']
+[tests.configure-windows.expect]
+termination = "runtime-stop"
+stdout = ""
+stop = { family = "file-v1", code = "unconfigured", source = "std:fs", line = 6, column = 5 }
+
+[tests.configure-linux]
+target = "configure"
+routes = ["hir", "mir", "ssa", "vm"]
+args = ["linux", "/example folder/cerune", "/example folder/empty", "/example folder/supervisor"]
+[tests.configure-linux.expect]
+termination = "runtime-stop"
+stdout = ""
+stop = { family = "file-v1", code = "unconfigured", source = "std:fs", line = 6, column = 5 }
+
 [tests.json]
 target = "json-test"
 routes = ["hir", "mir", "ssa", "vm"]
