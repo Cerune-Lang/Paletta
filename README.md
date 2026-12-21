@@ -21,7 +21,9 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、JSON・検証記録・加算・ゼロ除算・配列の添字・行のコピーを各4経路で照合します。
+[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する `json`・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、設定作成・JSON・検証記録・加算・ゼロ除算・配列の添字・行のコピーを各4経路で照合します。
+
+`project test` に `--case configure-linux` または `--case configure-windows` を付けると、保存先を指定せずに設定を作る例を試せます。`process.json` を書く前に `std:fs` の6行5列で `unconfigured` と報告し、出力が空なら合格です。`--case configure-usage` では Linux 用の引数から監督プログラムのパスを省き、使い方を表示して終了することを確認します。
 
 [CI](.github/workflows/check.yml) は加算結果とゼロ除算までの出力・停止位置を4経路で照合します。v0.11.0 でも、上の `project test` に `--case sum` または `--case stop` を付けてこの2例を試せます。
 
