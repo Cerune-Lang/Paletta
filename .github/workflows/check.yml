@@ -67,6 +67,35 @@ jobs:
         run: |
           $ce = $env:CERUNE_BIN
           $common = @('--manifest','Cerune.toml','--allow-read','.','--permissions-sha256','b72d5af0dc002244b0ccc4669ecf070c690d8fe90e9cd2b3a8287b89b9879c40')
+          $bad = (New-Item -ItemType Directory target/invalid).FullName
+          Set-Content -LiteralPath "$bad/plan.json" -Value '{}' -Encoding utf8NoBOM
+          function Assert-PlanError($route, $folder, $code, $config) {
+            $query = @('project','run','paletta') + $common + @('--route',$route,'--file-root',$folder)
+            if ($config) { $query += @('--process-config',$config) }
+            $query += @('--','list','plan.json')
+            $out = & $ce @query
+            if ($LASTEXITCODE -or ($out -join "`n") -cne ('{"passed":false,"error":"' + $code + '"}')) {
+              throw "$route expected $code"
+            }
+          }
+          foreach ($route in 'hir','mir','ssa','vm') {
+            Assert-PlanError $route examples compiler-digest-failed
+            Assert-PlanError $route $bad invalid-plan
+          }
+          # The compiler fingerprint needs no stdin. Then hash the plan, then its first source.
+          $plan = Get-Content -Raw examples/plan.json | ConvertFrom-Json
+          $plan.cases = @{ sum = $plan.cases.sum }
+          $plan | ConvertTo-Json -Depth 8 | Set-Content "$bad/plan.json" -Encoding utf8NoBOM
+          $length = (Get-Item -LiteralPath "$bad/plan.json").Length
+          Set-Content -LiteralPath "$bad/sum.ceru" -Value (' ' * ($length + 1)) -Encoding utf8NoBOM
+          $profileData = Get-Content -Raw target/process.json | ConvertFrom-Json
+          foreach ($limit in @(1,$length)) {
+            $profileData.limits.stdin_bytes = $limit
+            $profileData | ConvertTo-Json -Depth 8 | Set-Content target/limited.json -Encoding utf8NoBOM
+            $code = if ($limit -eq 1) { 'plan-digest-failed' } else { 'source-digest-failed' }
+            Assert-PlanError vm $bad $code target/limited.json
+          }
+          Assert-PlanError vm $bad invalid-plan target/process.json
           $worker = @('--process-config','target/process.json')
           foreach ($route in 'hir','mir','ssa','vm') {
             $out = & $ce project run check-replay @common --route $route @worker --file-root examples

@@ -53,6 +53,10 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json array array.record.json
 ```
 
+`list` も登録したコンパイラで SHA-256 を求めます。`compiler-digest-failed` が出たら、まず `--process-config` と実行対象 `compiler` を確認します。`plan-digest-failed` は計画、`source-digest-failed` はソースの SHA-256 を取得する段階で止まったことを示します。`invalid-plan` の場合は、計画の書式やソースと登録値の一致を確認します。
+
+ライブラリからは [`plan::load_checked`](lib/plan.ceru) の戻り値で同じ理由を判定できます。従来の `plan::load` は失敗すると空の計画を返します。
+
 [array.ceru](examples/array.ceru) は `["青空"]` と改行を出力し、次の `a[1]` で停止します。6経路とも先行出力の11バイト、理由、式の位置、NodeId を照合します。
 
 [matrix.ceru](examples/matrix.ceru) では、座席表をコピーしてから元の表の2列目を 2 から 8 に変えます。上の verify と replay で array を matrix に、array.record.json を matrix.record.json に替えると、6経路で更新後の表と保存した表を照合できます。
