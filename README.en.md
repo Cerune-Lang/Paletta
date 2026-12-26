@@ -78,6 +78,17 @@ Setting `"images": true` in the [plan](examples/plan.json) limits the source to 
 
 Omit the record filename for stdout only. Record creation is exclusive. Replay requires the same plan, source and compiler. The v2 record contains their SHA-256 values, verdicts, output lengths and stop sites. Keep the original text and paths locally. Review hashes before sharing. Use the [previous version](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375) for Python v1 records.
 
+### Replay the same record with a saved copy of Paletta
+
+Use `examples/array.record.json` created by running `verify` above with Cerune v0.12.0. Keep the compiler registered in `target/process.json` unchanged. For the two commands below, use [Cerune development build 616d271e](https://github.com/Cerune-Lang/Cerune/blob/616d271e6adab632412e37d788bf3c993a7f9e1f/docs/design/owned-routes.en.md#run-a-child-process-from-a-saved-application). The same six routes still check the array example. Here you save and run Paletta itself as IR.
+
+```sh
+cerune project build ir paletta --manifest Cerune.toml --allow-read . --include-sources -o target/paletta.ir.json
+cerune run-image ir target/paletta.ir.json --manifest Cerune.toml --target paletta --permissions-sha256 "$pin" --file-root examples --process-config target/process.json -- replay plan.json array array.record.json
+```
+
+`replay` starts the registered compiler again. On success, the JSON output matches the original record with both `passed` and `agreement` set to `true`. To try a saved VM program, replace `ir` with `vm` in both commands, including the filename, which becomes `target/paletta.vm.json`.
+
 ## Read CPU and kernel observations
 
 1. Create an empty `target/rom`. Copy the [plan](examples/cisa/plan.json) there and save [Cisa’s cpu.ceru](https://github.com/Cerune-Lang/Cisa/blob/6ee672a9bb2fa57e00bf0363f7479b25648f3a4d/src/cpu.ceru) as `program.ceru` with LF endings.
