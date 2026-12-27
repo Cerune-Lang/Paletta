@@ -49,6 +49,12 @@ fn same(native: string, wat: string) -> bool {
 
 A position of `-1` means it does not apply. Results contain fixed codes and numbers. Names and raw JSON stay with the caller.
 
+## When several checks could fail
+
+Paletta checks JSON syntax throughout the document first. A trailing comma after a 33rd function surfaces as a syntax error at the offending position. After checking the schema and generator options, Paletta finds [byte positions in the input](json.en.md) before reading individual declarations. A list of 33 functions yields `exports` even if the first declaration is invalid. A list of 33 parameters yields `parameters` even if its first type is invalid.
+
+On Windows x86-64 with Cerune 0.12.0 we passed the same two lines from the [exports test](../Cerune.test.toml) to `tests/exports.ceru`. For these two functions, the lowest successful `--array-heap-limit` fell from [5,280 B](https://github.com/Cerune-Lang/Paletta/tree/072cfd822d2470ea866c3c5665e0d152781c3e5e) to 2,032 B. At 2,031 B all four routes (HIR, MIR, SSA and VM) stop with `allocation-limit-exceeded` before printing a result. This measures the array budget. The input string also needs memory.
+
 ## What is checked
 
 - Each document may contain up to 32,768 bytes, 1–32 exports and 0–32 parameters per function. IDs and positions use nonnegative decimal integers that fit in `i64`. File IDs start at 1. Names use case-sensitive ASCII letters, digits and underscores with a leading letter or underscore.

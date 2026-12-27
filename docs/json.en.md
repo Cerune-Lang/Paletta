@@ -54,7 +54,7 @@ images: opt::Option<bool> = j::optional::<bool>(j::as_bool(j::member(obj, "image
 
 In the [counting example](../examples/array_space.ceru), `walk` starts with `first_item(input, max_bytes, max_items)`. For each `Item`, `raw` holds the original JSON spelling, `index` is the zero-based item number and `offset` is the byte position in the input. Pass the returned cursor unchanged to `next_item(rest)`.
 
-**Only `End { count }` confirms success for the entire input.** For example, `[7,]` yields `7` and then an `Error`. Wait for the final check before writing files or committing other effects. The [export comparison](../lib/exports.ceru) reads parameter types one at a time. If a list exceeds 32 items, its length error takes precedence over an invalid type in its prefix.
+**Only `End { count }` confirms success for the entire input.** For example, `[7,]` yields `7` and then an `Error`. Wait for the final check before writing files or committing other effects.
 
 ```sh
 cerune run-vm examples/array_space.ceru -- keep '[7,7,7]'
@@ -70,6 +70,25 @@ With Cerune 0.12.0 on Windows x86-64 we passed an array of repeated `7` values w
 | 4,096 | 196,592 B | 8 B |
 
 These figures cover the array allowance alone. Both methods retain the full input string. Larger elements and checks for duplicate object keys can require larger temporary arrays.
+
+## Select a value inside an array field
+
+This example reads the first name from `{"exports":[{"name":"add"}]}`. Add `import "std:option" as opt;` alongside the `j` import above. The example returns an empty string for both an empty name and a failed lookup.
+
+```cerune
+fn first_name(input: string) -> string {
+    j::Indexed::Fields { fields: doc } = j::index_object(input, 32768) else { return ""; };
+    opt::Option::<[j::Span]>::Some { value: rows } = j::item_spans(doc, "exports", 32) else { return ""; };
+    if array_len(rows) == 0 { return ""; }
+    opt::Option::<j::FieldIndex>::Some { value: first } = j::object_at(input, rows[0]) else { return ""; };
+    return j::decode(j::indexed_raw(first, "name"));
+}
+```
+
+- `index_object` checks the whole document. `Fields` keeps the input, decoded names and byte positions. Other valid JSON returns `Other`. An `Error` gives the reason and position.
+- `item_spans` gives the start and exclusive end of each element in the original input. An empty array returns `Some` with an empty list. A missing field, a different type, too many elements or a negative limit returns `None`.
+- Pass the same input and an element's span to `object_at`. It returns `Some` for exactly one object. `indexed_raw` copies just the selected value in its original JSON spelling, returning an empty string for a missing key.
+- Reading a selected array or object scans those bytes again. The [export comparison](exports.en.md) uses this tradeoff to save the cost of copying whole lists of functions and parameters.
 
 ## Input and output checks
 

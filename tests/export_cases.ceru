@@ -52,6 +52,12 @@ fn main() -> void {
         || !bad(j::join(array_copy([bad_prefix, args, ",\"i32\"", suffix])), first, "native", "parameters") {
         print("parameter count"); return;
     }
+    mut too_many: string = "false";
+    for (mut k: i64 = 1; k < 32; k = k + 1) { too_many = concat(too_many, ",0"); }
+    if !bad(too_many, first, "native", "declaration") || !bad(concat(too_many, ",0"), first, "native", "exports")
+        || !bad(concat(too_many, ",0,"), first, "native", "expected-value") {
+        print("export count"); return;
+    }
     shifted: = j::join(array_copy([head, "0", ",\"origin\":{\"file\":1,\"start\":43,\"end\":46},\"parameters\":[],\"result\":\"f64\"}"]));
     if !mismatch(shifted, first, "origin", 0) { print("origin"); return; }
     e::Comparison::Rejected { side: side, reason: why, index: row, offset: pos } = e::compare(native(a), "{\"海\": [1,]}") else {

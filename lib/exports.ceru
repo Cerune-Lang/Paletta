@@ -2,6 +2,7 @@
 // The report contains only fixed reasons, counts and zero-based positions.
 import "json.ceru" as j;
 import "std:result" as res;
+import "std:option" as opt;
 
 pub enum Comparison {
     Match { count: i64 },
@@ -30,8 +31,8 @@ fn invalid(reason: string, index: i64) -> Manifest {
 
 // The JSON reader already checks the grammar. Require an unsigned decimal
 // spelling and an exact conversion. File and function numbers are never f64.
-fn integer(obj: j::Object, key: string) -> i64 {
-    res::Result::<u64, j::ConversionError>::Ok { value: n } = j::as_u64(j::member(obj, key)) else { return -1; };
+fn integer(raw: string) -> i64 {
+    res::Result::<u64, j::ConversionError>::Ok { value: n } = j::as_u64(j::Value::Number { raw: raw }) else { return -1; };
     if n > 9223372036854775807u64 { return -1; }
     return i64(n);
 }
@@ -67,35 +68,39 @@ fn scalar(raw: string, native: bool) -> string {
     return "";
 }
 
-fn flag(obj: j::Object, key: string) -> bool {
-    value: = j::raw(obj, key);
+fn text(obj: j::FieldIndex, key: string) -> string {
+    return j::decode(j::indexed_raw(obj, key));
+}
+
+fn flag(obj: j::FieldIndex, key: string) -> bool {
+    value: = j::indexed_raw(obj, key);
     return value == "true" || value == "false";
 }
 
 fn parse(input: string, native: bool) -> Manifest {
-    value: = j::read(input, 32768);
-    j::Value::Fields { fields: root } = value else {
-        j::Value::Error { reason: reason, offset: pos } = value else {
+    value: = j::index_object(input, 32768);
+    j::Indexed::Fields { fields: root } = value else {
+        j::Indexed::Error { reason: reason, offset: pos } = value else {
             return invalid("document", -1);
         };
         return Manifest::Invalid { reason: reason, index: -1, offset: pos };
     };
     mut prefix: string = "cerune_export_";
     if native {
-        if array_len(root.names) != 7 || j::field(root, "schema") != "cerune-native-library-v1" {
+        if array_len(root.names) != 7 || text(root, "schema") != "cerune-native-library-v1" {
             return invalid("schema", -1);
         }
-        if j::field(root, "target") != "x86_64-unknown-linux-gnu" { return invalid("target", -1); }
-        abi: = j::field(root, "abi");
+        if text(root, "target") != "x86_64-unknown-linux-gnu" { return invalid("target", -1); }
+        abi: = text(root, "abi");
         if abi == "checked" { prefix = "cerune_checked_"; }
         else if abi != "direct" { return invalid("abi", -1); }
         if !flag(root, "ssa") || !flag(root, "reuse_loads") || !flag(root, "annotate_origins") {
             return invalid("options", -1);
         }
-    } else if array_len(root.names) != 2 || j::field(root, "schema") != "cerune-wat-library-v1" {
+    } else if array_len(root.names) != 2 || text(root, "schema") != "cerune-wat-library-v1" {
         return invalid("schema", -1);
     }
-    j::Value::Items { values: list } = j::read_array(j::raw(root, "exports"), 32768, 32) else {
+    opt::Option::<[j::Span]>::Some { value: list } = j::item_spans(root, "exports", 32) else {
         return invalid("exports", -1);
     };
     if array_len(list) == 0 { return invalid("exports", -1); }
@@ -103,56 +108,43 @@ fn parse(input: string, native: bool) -> Manifest {
     blank: = Function { name: "", id: 0, file: 0, start: 0, end: 0, parameters: empty, result: "" };
     mut rows: [Function] = array_repeat::<Function>(blank, 0);
     array_reserve(rows, array_len(list));
-    for (i: i64, entry: string in borrow list) {
-        row: = j::object(entry);
-        name: = j::field(row, "name");
-        id: = integer(row, "function");
-        if !row.valid || !identifier(name) || id < 0 { return invalid("declaration", i); }
+    for (i: i64, entry: j::Span in borrow list) {
+        opt::Option::<j::FieldIndex>::Some { value: row } = j::object_at(input, entry) else {
+            return invalid("declaration", i);
+        };
+        name: = text(row, "name");
+        id: = integer(j::indexed_raw(row, "function"));
+        if !identifier(name) || id < 0 { return invalid("declaration", i); }
         if native {
-            if array_len(row.names) != 6 || j::field(row, "symbol") != concat(prefix, name) {
+            if array_len(row.names) != 6 || text(row, "symbol") != concat(prefix, name) {
                 return invalid("symbol", i);
             }
-        } else if array_len(row.names) != 7 || j::field(row, "internal_name") == ""
-            || j::field(row, "wrapper") != concat(prefix, j::decimal(i)) {
+        } else if array_len(row.names) != 7 || text(row, "internal_name") == ""
+            || text(row, "wrapper") != concat(prefix, j::decimal(i)) {
             return invalid("wrapper", i);
         }
-        span: = j::object(j::raw(row, "origin"));
-        file: = integer(span, "file");
-        start: = integer(span, "start");
-        end: = integer(span, "end");
+        span: = j::object(j::indexed_raw(row, "origin"));
+        file: = integer(j::raw(span, "file"));
+        start: = integer(j::raw(span, "start"));
+        end: = integer(j::raw(span, "end"));
         if !span.valid || array_len(span.names) != 3 || file < 1 || start < 0 || end < start
             || end - start != byte_len(name) { return invalid("origin", i); }
         for (k: i64, prior: Function in borrow rows) {
             if prior.name == name || prior.id == id { return invalid("duplicate", i); }
             if file == prior.file && start < prior.end && prior.start < end { return invalid("overlap", i); }
         }
-        result: = scalar(j::raw(row, "result"), native);
+        result: = scalar(j::indexed_raw(row, "result"), native);
         if result == "" { return invalid("result", i); }
-        mut args: j::ArrayStep = j::first_item(j::raw(row, "parameters"), 32768, 32);
-        mut types: [string] = array_repeat::<string>("", 0);
-        mut bad_type: bool = false;
-        while true {
-            j::ArrayStep::Item { raw: arg, index: k, offset: _, rest: rest } = args else {
-                j::ArrayStep::End { count: _ } = args else { return invalid("parameters", i); };
-                break;
-            };
-            // An oversized list takes precedence over a bad type in its prefix.
-            if !bad_type {
-                t: = scalar(arg, native);
-                if t == "" {
-                    bad_type = true;
-                } else {
-                    if k == array_capacity(types) {
-                        mut size: i64 = 2 * k + 1;
-                        if size > 32 { size = 32; }
-                        array_reserve(types, size);
-                    }
-                    if !array_try_push(types, t) { return invalid("capacity", i); }
-                }
-            }
-            args = j::next_item(rest);
+        // Check the full list length before interpreting the first type.
+        opt::Option::<[j::Span]>::Some { value: args } = j::item_spans(row, "parameters", 32) else {
+            return invalid("parameters", i);
+        };
+        mut types: [string] = array_repeat::<string>("", array_len(args));
+        for (k: i64, arg: j::Span in borrow args) {
+            t: = scalar(j::part(input, arg.start, arg.end), native);
+            if t == "" { return invalid("parameter", i); }
+            types[k] = t;
         }
-        if bad_type { return invalid("parameter", i); }
         item: = Function { name: name, id: id, file: file, start: start, end: end,
             parameters: types, result: result };
         if !array_try_push(rows, item) { return invalid("capacity", i); }
