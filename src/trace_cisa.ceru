@@ -1,0 +1,24 @@
+// Supply two LF-terminated traces on stdin, separated by one empty line.
+import "../lib/cisa.ceru" as cisa;
+import "std:io" as io;
+
+fn main() -> void {
+    mut expected: [string] = array_repeat::<string>("", 0);
+    mut actual: [string] = array_repeat::<string>("", 0);
+    array_reserve(expected, cisa::MAX_LINES);
+    array_reserve(actual, cisa::MAX_LINES);
+    mut reading_actual: bool = false;
+    while true {
+        io::ReadLine::Line { text: line } = io::read_line(cisa::MAX_BYTES_PER_LINE) else { break; };
+        if line == "\n" || line == "\r\n" {
+            if reading_actual { print("unexpected-separator"); return; }
+            reading_actual = true;
+        } else if reading_actual {
+            if !array_try_push(actual, line) { print("too-many-lines"); return; }
+        } else {
+            if !array_try_push(expected, line) { print("too-many-lines"); return; }
+        }
+    }
+    if !reading_actual { print("missing-separator"); return; }
+    print(cisa::compare(borrow expected, borrow actual));
+}

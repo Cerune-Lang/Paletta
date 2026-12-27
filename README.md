@@ -111,6 +111,32 @@ cerune run-image ir target/paletta.ir.json --manifest Cerune.toml --target palet
 
 ## 仮想 CPU とカーネルの記録を読む
 
+### 命令記録の最初の違いを探す
+
+[Cisa の内蔵 ROM](https://github.com/Cerune-Lang/Cisa/tree/386a2fa9e1fdfa638583cf1a38c99ce4e0eda6c7) を HIR と VM で実行します。Cisa と Paletta を同じ親フォルダに置き、Paletta から次を実行すると、`Identical{steps: 17}` と表示されます。二つの記録の間に空行を一つ入れます。
+
+```sh
+(
+    set -e
+    cd ../Cisa
+    cerune project run cpu --manifest Cerune.toml --allow-read . --route hir -- --trace
+    printf '\n'
+    cerune project run cpu --manifest Cerune.toml --allow-read . --route vm -- --trace
+) | cerune project run trace-cisa --manifest Cerune.toml --allow-read . --route vm
+```
+
+[比較例](Cerune.test.toml)では、`OUT` の値と命令記録に続く `HALT` で、比較先のレジスタ r7 だけを変えています。
+
+```text
+Different{step: 2, line: 3, offset: 188, field: "r7"}
+```
+
+- `step` は実行順、`line` は先頭の記録の行番号で、ともに 1 から数えます。`OUT` の値は直後の命令に対応し、末尾の停止メッセージなどは `step: 0` です。`offset` は改行を含む元の記録の先頭から数えたバイト数です。
+- [比較関数](lib/cisa.ceru) に改行を含む文字列を 1 行ずつ配列にして渡すと、最初の差が基準側のどの項目に当たるかを返します。表示するのは位置と項目名だけです。各記録は最大 202 行、1 行は改行込みで 256 バイトまでです。
+- `Identical` は命令行を含む両方の記録がバイト単位で一致したことを表します。基準には [Cisa の試験](https://github.com/Cerune-Lang/Cisa/blob/386a2fa9e1fdfa638583cf1a38c99ce4e0eda6c7/scripts/check_cpu.py) などで命令の順番と出力を確認した記録を使ってください。
+
+### 以前の単一ファイル版の実行記録を確認する
+
 1. 空の `target/rom` に[計画](examples/cisa/plan.json)を置き、[Cisa の cpu.ceru](https://github.com/Cerune-Lang/Cisa/blob/6ee672a9bb2fa57e00bf0363f7479b25648f3a4d/src/cpu.ceru) を LF のまま `program.ceru` として保存します。
 2. 上で用意した設定を使って次を実行します。Cisa の17命令の ROM はスタックから 20、10 を取り出し、入れ子の呼出しで 12 を計算します。4経路で改行を含む9バイトを照合します。
 

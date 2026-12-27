@@ -88,3 +88,26 @@ routes = ["hir", "mir", "ssa", "vm"]
 [tests.evidence.expect]
 termination = "normal"
 stdout = "ok\n"
+
+[tests.cisa]
+target = "trace-cisa"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+0
+{pc: 0, word: 50331648, after: {regs: [0, 0, 0, 0, 0, 0, 0, 0], pc: 1, sp: 16, zero: true, carry: false, state: Running{}}}
+{pc: 1, word: 4278190080, after: {regs: [0, 0, 0, 0, 0, 0, 0, 0], pc: 1, sp: 16, zero: true, carry: false, state: Halt{}}}
+
+0
+{pc: 0, word: 50331648, after: {regs: [0, 0, 0, 0, 0, 0, 0, 0], pc: 1, sp: 16, zero: true, carry: false, state: Running{}}}
+{pc: 1, word: 4278190080, after: {regs: [0, 0, 0, 0, 0, 0, 0, 1], pc: 1, sp: 16, zero: true, carry: false, state: Halt{}}}
+'''
+[tests.cisa.expect]
+termination = "normal"
+stdout = "Different{step: 2, line: 3, offset: 188, field: \"r7\"}\n"
+
+[tests.trace-cases]
+target = "trace-cases"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.trace-cases.expect]
+termination = "normal"
+stdout = "ok\n"

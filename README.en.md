@@ -111,6 +111,32 @@ cerune run-image ir target/paletta.ir.json --manifest Cerune.toml --target palet
 
 ## Read CPU and kernel observations
 
+### Find the first difference between instruction traces
+
+Run the [built-in Cisa ROM](https://github.com/Cerune-Lang/Cisa/tree/386a2fa9e1fdfa638583cf1a38c99ce4e0eda6c7) on HIR and VM. Put Cisa and Paletta in the same parent directory. Run these commands from Paletta to see `Identical{steps: 17}`. A single empty line separates the two traces.
+
+```sh
+(
+    set -e
+    cd ../Cisa
+    cerune project run cpu --manifest Cerune.toml --allow-read . --route hir -- --trace
+    printf '\n'
+    cerune project run cpu --manifest Cerune.toml --allow-read . --route vm -- --trace
+) | cerune project run trace-cisa --manifest Cerune.toml --allow-read . --route vm
+```
+
+The [test case](Cerune.test.toml) changes only r7 after `HALT`. The first two lines contain the value printed by `OUT` and its instruction record.
+
+```text
+Different{step: 2, line: 3, offset: 188, field: "r7"}
+```
+
+- `step` counts executed instructions and `line` counts lines of the reference, both starting at 1. An `OUT` value belongs to the instruction on the next line. Trailing stop messages use `step: 0`. The byte `offset` starts at 0 and includes line endings.
+- The [comparison function](lib/cisa.ceru) takes two arrays of strings, one string per line including its ending. It reports only the position and field of the first difference in the reference. Each trace allows up to 202 lines of up to 256 bytes each, including line endings.
+- `Identical` means both traces contain instruction rows and match byte for byte. Use a reference checked for instruction order and output, for example with [Cisa's tests](https://github.com/Cerune-Lang/Cisa/blob/386a2fa9e1fdfa638583cf1a38c99ce4e0eda6c7/scripts/check_cpu.py).
+
+### Verify an earlier single-file CPU run
+
 1. Create an empty `target/rom`. Copy the [plan](examples/cisa/plan.json) there and save [Cisa’s cpu.ceru](https://github.com/Cerune-Lang/Cisa/blob/6ee672a9bb2fa57e00bf0363f7479b25648f3a4d/src/cpu.ceru) as `program.ceru` with LF endings.
 2. Use the configuration above. The 17-word ROM pops 20 and 10, then computes 12 with nested calls. Paletta checks all nine bytes including line endings on four routes.
 

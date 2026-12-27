@@ -1,0 +1,89 @@
+// Locate a difference in the original Cisa --trace output. The caller supplies
+// a reviewed reference, one string per line, including its LF.
+import "std:string" as text;
+
+// 100 instructions, at most one OUT per instruction, plus a two-line stop.
+pub const MAX_LINES: i64 = 202;
+pub const MAX_BYTES_PER_LINE: i64 = 256;
+
+const STEP_FIELDS: i64 = 15;
+
+pub enum Comparison {
+    Identical { steps: i64 },
+    Different { step: i64, line: i64, offset: i64, field: string },
+    Rejected { reason: string }
+}
+
+fn is_step(line: string) -> bool {
+    return text::starts_with(line, "{pc: ");
+}
+
+fn at_end(line: string, at: i64) -> bool {
+    return at == byte_len(line) || line[at] == 10u8 || line[at] == 13u8;
+}
+
+// In Cisa's Step display, the eight register values occupy eight comma-
+// separated positions between the instruction word and the next PC.
+fn field_at(line: string, position: i64) -> string {
+    names: [string; STEP_FIELDS] = [
+        "pc", "word", "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7",
+        "next-pc", "sp", "zero", "carry", "state"
+    ];
+    mut index: i64 = 0;
+    for (mut i: i64 = 0; i < position; i = i + 1) {
+        if line[i] == 44u8 { index = index + 1; }
+    }
+    if index >= STEP_FIELDS { return "layout"; }
+    return names[index];
+}
+
+// Count instructions independently of line numbers and repeated PC values.
+// A step of zero denotes text outside an instruction (such as a stop message).
+pub fn compare(borrow expected: [string], borrow actual: [string]) -> Comparison {
+    if array_len(expected) > MAX_LINES || array_len(actual) > MAX_LINES {
+        return Comparison::Rejected { reason: "too-many-lines" };
+    }
+    mut steps: i64 = 0;
+    mut offset: i64 = 0;
+    for (i: i64, row: string in borrow expected) {
+        if byte_len(row) > MAX_BYTES_PER_LINE {
+            return Comparison::Rejected { reason: "line-too-long" };
+        }
+        present: = i < array_len(actual);
+        mut candidate: string = "";
+        if present { candidate = actual[i]; }
+        if byte_len(candidate) > MAX_BYTES_PER_LINE {
+            return Comparison::Rejected { reason: "line-too-long" };
+        }
+        instruction: = is_step(row);
+        if instruction { steps = steps + 1; }
+        if !present || row != candidate {
+            mut at: i64 = 0;
+            while at < byte_len(row) && at < byte_len(candidate) && row[at] == candidate[at] {
+                at = at + 1;
+            }
+            mut step: i64 = 0;
+            mut field: string = "stop";
+            if instruction {
+                step = steps;
+                field = field_at(row, at);
+            } else if i + 1 < array_len(expected) && is_step(expected[i + 1]) {
+                // OUT prints the selected register immediately before its Step.
+                step = steps + 1;
+                field = "output";
+            }
+            if !present {
+                field = "missing-line";
+            } else if at_end(row, at) && at_end(candidate, at) {
+                field = "line-ending";
+            }
+            return Comparison::Different { step: step, line: i + 1, offset: offset + at, field: field };
+        }
+        offset = offset + byte_len(row);
+    }
+    if array_len(actual) > array_len(expected) {
+        return Comparison::Different { step: 0, line: array_len(expected) + 1, offset: offset, field: "extra-line" };
+    }
+    if steps == 0 { return Comparison::Rejected { reason: "no-instructions" }; }
+    return Comparison::Identical { steps: steps };
+}
