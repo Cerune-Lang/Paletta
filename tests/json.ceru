@@ -1,5 +1,6 @@
 import "../lib/json.ceru" as j;
 import "std:option" as opt;
+import "std:result" as res;
 
 fn types() -> bool {
     source: = " { \"stdout\":\"\", \"images\":false, \"value\":null, \"a\":[1e-2,\"\\ud834\\udd1e\",-0] } ";
@@ -102,6 +103,112 @@ fn writing() -> bool {
         && roundtrip("true", "true") && roundtrip("null", "null");
 }
 
+fn walk() -> bool {
+    j::ArrayStep::End { count: none } = j::first_item(" [] ", 4, 0) else { return false; };
+    j::ArrayStep::Item { raw: a, index: ia, offset: pa, rest: rest } =
+        j::first_item(" [ \"海\", [1, 2] ] ", 19, 2) else { return false; };
+    j::ArrayStep::Item { raw: b, index: ib, offset: pb, rest: tail } = j::next_item(rest) else { return false; };
+    j::ArrayStep::End { count: n } = j::next_item(tail) else { return false; };
+    j::ArrayStep::Item { raw: again, index: _, offset: _, rest: _ } = j::next_item(rest) else { return false; };
+    return none == 0 && ia == 0 && pa == 3 && a == "\"海\"" && ib == 1 && pb == 10
+        && b == "[1, 2]" && n == 2 && b == again;
+}
+
+fn same_failure(input: string, size: i64, limit: i64) -> bool {
+    j::Value::Error { reason: why, offset: where } = j::read_array(input, size, limit) else { return false; };
+    mut step: j::ArrayStep = j::first_item(input, size, limit);
+    while true {
+        j::ArrayStep::Item { raw: _, index: _, offset: _, rest: more } = step else {
+            j::ArrayStep::Error { reason: code, offset: pos } = step else { return false; };
+            return why == code && where == pos;
+        };
+        step = j::next_item(more);
+    }
+    return false;
+}
+
+fn walk_errors() -> bool {
+    broken: = j::ArrayCursor { input: "", position: 1, count: 0, limit: 1 };
+    j::ArrayStep::Error { reason: code, offset: _ } = j::next_item(broken) else { return false; };
+    return code == "invalid-cursor" && same_failure("[]", -1, 0) && same_failure("[]", 2, -1)
+        && same_failure(" {}", 3, 0) && same_failure("[] ", 2, 1)
+        && same_failure("[1]", 3, 0) && same_failure("[\"海\", 2]", 10, 1)
+        && same_failure("[1 2]", 5, 3) && same_failure("[1,]", 4, 3)
+        && same_failure("[1", 2, 1) && same_failure("[1] X", 5, 1)
+        && same_failure("[1, {\"a\":0,\"\\u0061\":1}]", 64, 2)
+        && same_failure("[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]", 64, 1);
+}
+
+type Rule {
+    label: string,
+    count: i64,
+    images: opt::Option<bool>
+}
+
+fn rule(obj: j::Object) -> res::Result<Rule, j::ConversionError> {
+    label: string = j::as_text(j::member(obj, "label"))?;
+    count: i64 = j::as_i64(j::member(obj, "count"))?;
+    images: opt::Option<bool> = j::optional::<bool>(j::as_bool(j::member(obj, "images")))?;
+    return res::Result::<Rule, j::ConversionError>::Ok {
+        value: Rule { label: label, count: count, images: images }
+    };
+}
+
+fn conversions() -> bool {
+    res::Result::<Rule, j::ConversionError>::Ok { value: a } =
+        rule(j::object("{\"label\":\"\",\"count\":9007199254740993}")) else { return false; };
+    opt::Option::<bool>::None {} = a.images else { return false; };
+    res::Result::<Rule, j::ConversionError>::Ok { value: b } =
+        rule(j::object("{\"label\":\"海\",\"count\":-0,\"images\":false}")) else { return false; };
+    opt::Option::<bool>::Some { value: enabled } = b.images else { return false; };
+    return a.label == "" && a.count == 9007199254740993 && b.label == "海" && b.count == 0 && !enabled && bad_fields();
+}
+
+fn bad_fields() -> bool {
+    res::Result::<Rule, j::ConversionError>::Err { error: null_err } =
+        rule(j::object("{\"label\":\"\",\"count\":0,\"images\":null}")) else { return false; };
+    j::ConversionError::Null {} = null_err else { return false; };
+    res::Result::<Rule, j::ConversionError>::Err { error: wrong } =
+        rule(j::object("{\"label\":\"\",\"count\":0,\"images\":0}")) else { return false; };
+    j::ConversionError::WrongType {} = wrong else { return false; };
+    res::Result::<Rule, j::ConversionError>::Err { error: absent } = rule(j::object("{}")) else { return false; };
+    j::ConversionError::Missing {} = absent else { return false; };
+    return true;
+}
+
+fn integers() -> bool {
+    res::Result::<i64, j::ConversionError>::Ok { value: lo } = j::as_i64(j::read("-9223372036854775808", 20)) else { return false; };
+    res::Result::<i64, j::ConversionError>::Ok { value: hi } = j::as_i64(j::read("9223372036854775807", 19)) else { return false; };
+    res::Result::<u64, j::ConversionError>::Ok { value: big } = j::as_u64(j::read("18446744073709551615", 20)) else { return false; };
+    return lo == -9223372036854775808 && hi == 9223372036854775807 && big == 18446744073709551615u64 && range_errors();
+}
+
+fn range_errors() -> bool {
+    res::Result::<i64, j::ConversionError>::Err { error: over } = j::as_i64(j::read("9223372036854775808", 19)) else { return false; };
+    j::ConversionError::OutOfRange {} = over else { return false; };
+    res::Result::<u64, j::ConversionError>::Err { error: high } = j::as_u64(j::read("18446744073709551616", 20)) else { return false; };
+    j::ConversionError::OutOfRange {} = high else { return false; };
+    res::Result::<u64, j::ConversionError>::Err { error: neg } = j::as_u64(j::read("-0", 2)) else { return false; };
+    j::ConversionError::Negative {} = neg else { return false; };
+    return true;
+}
+
+fn spelling() -> bool {
+    res::Result::<i64, j::ConversionError>::Err { error: fraction } = j::as_i64(j::read("1.0", 3)) else { return false; };
+    j::ConversionError::NotInteger {} = fraction else { return false; };
+    res::Result::<u64, j::ConversionError>::Err { error: exponent } = j::as_u64(j::read("1e0", 3)) else { return false; };
+    j::ConversionError::NotInteger {} = exponent else { return false; };
+    return syntax_errors();
+}
+
+fn syntax_errors() -> bool {
+    res::Result::<i64, j::ConversionError>::Err { error: bad } = j::as_i64(j::Value::Number { raw: "01" }) else { return false; };
+    j::ConversionError::Invalid { reason: why, offset: pos } = bad else { return false; };
+    res::Result::<string, j::ConversionError>::Err { error: parse } = j::as_text(j::read("[\"海\",]", 9)) else { return false; };
+    j::ConversionError::Invalid { reason: code, offset: index } = parse else { return false; };
+    return why == "leading-zero" && pos == 1 && code == "expected-value" && index == 7;
+}
+
 fn main() -> void {
     obj: = j::object(" { \"name\" : \"\\ud834\\udd1e海\", \"id\": -2, \"foo\": [1,true,{},null] } \r\n");
     print(obj.valid && j::field(obj, "name") == "𝄞海" && j::raw(obj, "id") == "-2");
@@ -114,4 +221,9 @@ fn main() -> void {
     print(limits());
     print(array_limits());
     print(writing());
+    print(walk());
+    print(walk_errors());
+    print(conversions());
+    print(integers());
+    print(spelling());
 }

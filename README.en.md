@@ -25,6 +25,8 @@ cerune project plan paletta --manifest Cerune.toml --route vm
 
 The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and five libraries for other applications ([`json`](docs/json.en.md), [`exports`](docs/exports.en.md), `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) exercises each example on four routes without child process permissions.
 
+The [JSON guide](docs/json.en.md) shows how to convert settings into typed values and read long arrays one item at a time.
+
 Append `--case configure-linux` or `--case configure-windows` to the `project test` command to try creating a configuration without an output directory. Each route must report `unconfigured` at line 6, column 5 of `std:fs` before writing `process.json`, with empty stdout. The `--case configure-usage` example omits the Linux supervisor path and checks that the program prints usage and exits normally.
 
 [CI](.github/workflows/check.yml) compares the sum, output before division by zero and stop location across four routes. On v0.11.0, append `--case sum` or `--case stop` to `project test` above to run these two examples.

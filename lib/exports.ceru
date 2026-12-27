@@ -1,7 +1,7 @@
 // Compare declarations in two reports from the same compilation inputs.
 // The report contains only fixed reasons, counts and zero-based positions.
 import "json.ceru" as j;
-import "std:num" as num;
+import "std:result" as res;
 
 pub enum Comparison {
     Match { count: i64 },
@@ -31,10 +31,9 @@ fn invalid(reason: string, index: i64) -> Manifest {
 // The JSON reader already checks the grammar. Require an unsigned decimal
 // spelling and an exact conversion. File and function numbers are never f64.
 fn integer(obj: j::Object, key: string) -> i64 {
-    raw: = j::raw(obj, key);
-    if raw == "" || raw[0] == 45u8 { return -1; }
-    num::ParseI64::Value { value: n } = num::parse_i64(raw) else { return -1; };
-    return n;
+    res::Result::<u64, j::ConversionError>::Ok { value: n } = j::as_u64(j::member(obj, key)) else { return -1; };
+    if n > 9223372036854775807u64 { return -1; }
+    return i64(n);
 }
 
 fn identifier(s: string) -> bool {
@@ -129,15 +128,31 @@ fn parse(input: string, native: bool) -> Manifest {
         }
         result: = scalar(j::raw(row, "result"), native);
         if result == "" { return invalid("result", i); }
-        j::Value::Items { values: args } = j::read_array(j::raw(row, "parameters"), 32768, 32) else {
-            return invalid("parameters", i);
-        };
-        mut types: [string] = array_repeat::<string>("", array_len(args));
-        for (k: i64, arg: string in borrow args) {
-            t: = scalar(arg, native);
-            if t == "" { return invalid("parameter", i); }
-            types[k] = t;
+        mut args: j::ArrayStep = j::first_item(j::raw(row, "parameters"), 32768, 32);
+        mut types: [string] = array_repeat::<string>("", 0);
+        mut bad_type: bool = false;
+        while true {
+            j::ArrayStep::Item { raw: arg, index: k, offset: _, rest: rest } = args else {
+                j::ArrayStep::End { count: _ } = args else { return invalid("parameters", i); };
+                break;
+            };
+            // An oversized list takes precedence over a bad type in its prefix.
+            if !bad_type {
+                t: = scalar(arg, native);
+                if t == "" {
+                    bad_type = true;
+                } else {
+                    if k == array_capacity(types) {
+                        mut size: i64 = 2 * k + 1;
+                        if size > 32 { size = 32; }
+                        array_reserve(types, size);
+                    }
+                    if !array_try_push(types, t) { return invalid("capacity", i); }
+                }
+            }
+            args = j::next_item(rest);
         }
+        if bad_type { return invalid("parameter", i); }
         item: = Function { name: name, id: id, file: file, start: start, end: end,
             parameters: types, result: result };
         if !array_try_push(rows, item) { return invalid("capacity", i); }

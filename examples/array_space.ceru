@@ -1,0 +1,35 @@
+// Compare the same JSON array under an explicit array storage limit.
+import "../lib/json.ceru" as j;
+import "std:env" as env;
+
+fn keep(input: string) -> i64 {
+    j::Value::Items { values: values } = j::read_array(input, 16384, 4096) else { return -1; };
+    mut count: i64 = 0;
+    for (i: i64, raw: string in borrow values) {
+        if raw == "7" { count = count + 1; }
+    }
+    return count;
+}
+
+fn walk(input: string) -> i64 {
+    mut step: j::ArrayStep = j::first_item(input, 16384, 4096);
+    mut count: i64 = 0;
+    while true {
+        match step {
+            j::ArrayStep::Item { raw: text, index: _, offset: _, rest: rest } => {
+                if text == "7" { count = count + 1; }
+                step = j::next_item(rest);
+            },
+            j::ArrayStep::End { count: _ } => { return count; },
+            j::ArrayStep::Error { reason: _, offset: _ } => { return -1; },
+        }
+    }
+    return -1;
+}
+
+fn main() -> void {
+    env::Argument::Value { text: mode } = env::arg(0) else { return; };
+    env::Argument::Value { text: source } = env::arg(1) else { return; };
+    if mode == "keep" { print(keep(source)); }
+    if mode == "walk" { print(walk(source)); }
+}

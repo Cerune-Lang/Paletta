@@ -1,6 +1,7 @@
 import "json.ceru" as json;
 import "std:fs" as fs;
 import "std:option" as opt;
+import "std:result" as res;
 import "std:string" as str;
 import "std:process" as p;
 import "std:process::run" as child;
@@ -166,17 +167,21 @@ pub fn load_checked(filename: string) -> Load {
         if !name_ok(name) || !spec.valid || !str::ends_with(file, ".ceru") || !name_ok(json::part(file, 0, byte_len(file) - 5)) || byte_len(sha) != 64 {
             return Load::Invalid {};
         }
-        json::Value::Text { text: stdout } = json::member(spec, "stdout") else {
+        res::Result::<string, json::ConversionError>::Ok { value: stdout } = json::as_text(json::member(spec, "stdout")) else {
+            return Load::Invalid {};
+        };
+        setting: = json::optional::<bool>(json::as_bool(json::member(spec, "images")));
+        res::Result::<opt::Option<bool>, json::ConversionError>::Ok { value: option } = setting else {
             return Load::Invalid {};
         };
         mut images: bool = false;
         mut fields: i64 = 3;
-        if json::raw(spec, "images") != "" {
-            json::Value::Boolean { value: enabled } = json::member(spec, "images") else {
-                return Load::Invalid {};
-            };
-            images = enabled;
-            fields = fields + 1;
+        match option {
+            opt::Option::<bool>::Some { value: enabled } => {
+                images = enabled;
+                fields = fields + 1;
+            },
+            opt::Option::<bool>::None {} => {},
         }
         stop: = json::raw(spec, "stop");
         mut code: string = "";
