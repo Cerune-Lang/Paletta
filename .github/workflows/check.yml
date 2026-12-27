@@ -85,6 +85,16 @@ jobs:
           # The compiler fingerprint needs no stdin. Then hash the plan, then its first source.
           $plan = Get-Content -Raw examples/plan.json | ConvertFrom-Json
           $plan.cases = @{ sum = $plan.cases.sum }
+          # Reject field type errors before reading a source from this empty directory.
+          foreach ($field in 'stdout','images') {
+            $savedField = $plan.cases.sum.$field
+            foreach ($badValue in @($null, 0, @{})) {
+              $plan.cases.sum.$field = $badValue
+              $plan | ConvertTo-Json -Depth 8 | Set-Content "$bad/plan.json" -Encoding utf8NoBOM
+              Assert-PlanError vm $bad invalid-plan target/process.json
+            }
+            $plan.cases.sum.$field = $savedField
+          }
           $plan | ConvertTo-Json -Depth 8 | Set-Content "$bad/plan.json" -Encoding utf8NoBOM
           $length = (Get-Item -LiteralPath "$bad/plan.json").Length
           Set-Content -LiteralPath "$bad/sum.ceru" -Value (' ' * ($length + 1)) -Encoding utf8NoBOM

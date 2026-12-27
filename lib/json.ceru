@@ -45,6 +45,7 @@ fn ws(s: string, start: i64) -> i64 {
     return i;
 }
 
+// A negative result encodes -(bad byte offset + 1).
 fn hex4(s: string, start: i64) -> i64 {
     mut n: i64 = 0;
     for (mut i: i64 = start; i < start + 4; i = i + 1) {
@@ -57,7 +58,7 @@ fn hex4(s: string, start: i64) -> i64 {
         } else if c >= 97 && c <= 102 {
             n = n + (c - 87);
         } else {
-            return -1;
+            return -(i + 1);
         }
     }
     return n;
@@ -65,36 +66,52 @@ fn hex4(s: string, start: i64) -> i64 {
 
 type Token {
     end: i64,
-    text: string
+    text: string,
+    reason: string
+}
+
+fn failed(offset: i64, reason: string) -> Token {
+    return Token { end: offset, text: "", reason: reason };
+}
+
+fn token(end: i64, text: string) -> Token {
+    return Token { end: end, text: text, reason: "" };
 }
 
 fn read_string(s: string, start: i64) -> Token {
-    bad: = Token { end: -1, text: "" };
     if at(s, start) != 34u8 {
-        return bad;
+        return failed(start, "expected-string");
     }
     mut i: i64 = start + 1;
     while i < byte_len(s) && s[i] >= 32u8 && s[i] != 92u8 {
         if s[i] == 34u8 {
-            return Token { end: i + 1, text: part(s, start + 1, i) };
+            return token(i + 1, part(s, start + 1, i));
         }
         i = i + 1;
     }
-    if at(s, i) != 92u8 {
-        return bad;
+    if i == byte_len(s) { return failed(i, "unterminated-string"); }
+    if s[i] != 92u8 { return failed(i, "control-character"); }
+
+    // Size scratch space from this token alone. Skip escaped quotes.
+    mut stop: i64 = i;
+    while stop < byte_len(s) && s[stop] != 34u8 {
+        if s[stop] == 92u8 { stop = stop + 1; }
+        stop = stop + 1;
     }
-    // A decoded UTF-8 scalar never needs more bytes than its JSON escape.
-    mut data: [u8] = array_repeat::<u8>(0u8, byte_len(s) - start);
+    mut data: [u8] = array_repeat::<u8>(0u8, stop - start - 1);
     mut n: i64 = 0;
     i = start + 1;
     while i < byte_len(s) {
         b: = s[i];
         i = i + 1;
         if b < 32u8 {
-            return bad;
+            return failed(i - 1, "control-character");
         }
         if b == 34u8 {
-            return Token { end: i, text: str::from_utf8(array_copy_range(data, 0, n)) };
+            str::FromUtf8::Ok { text: decoded } = str::try_from_utf8_slice(borrow data[0 .. n]) else {
+                return failed(start, "invalid-utf8");
+            };
+            return token(i, decoded);
         }
         if b != 92u8 {
             data[n] = b;
@@ -118,16 +135,18 @@ fn read_string(s: string, start: i64) -> Token {
         } else if c == 117u8 {
             mut cp: i64 = hex4(s, i);
             i = i + 4;
-            if cp < 0 || (cp >= 56320 && cp <= 57343) {
-                return bad;
+            if cp < 0 { return failed(-cp - 1, "invalid-hex"); }
+            if cp >= 56320 && cp <= 57343 {
+                return failed(i - 6, "unpaired-surrogate");
             }
             if cp >= 55296 && cp < 56320 {
                 if at(s, i) != 92u8 || at(s, i + 1) != 117u8 {
-                    return bad;
+                    return failed(i - 6, "unpaired-surrogate");
                 }
                 low: = hex4(s, i + 2);
+                if low < 0 { return failed(-low - 1, "invalid-hex"); }
                 if low < 56320 || low > 57343 {
-                    return bad;
+                    return failed(i - 6, "unpaired-surrogate");
                 }
                 cp = 65536 + (cp - 55296) * 1024 + (low - 56320);
                 i = i + 6;
@@ -152,25 +171,38 @@ fn read_string(s: string, start: i64) -> Token {
                 data[n] = u8(128 + cp % 64);
             }
         } else {
-            return bad;
+            return failed(i - 1, "invalid-escape");
         }
         n = n + 1;
     }
-    return bad;
+    return failed(i, "unterminated-string");
 }
 
 // The caller can distinguish an empty JSON string from a missing field via raw().
 pub fn decode(s: string) -> string {
     token: = read_string(s, 0);
-    if token.end != byte_len(s) {
+    if token.reason != "" || token.end != byte_len(s) {
         return "";
     }
     return token.text;
 }
 
+fn quoted_size(text: string) -> i64 {
+    mut size: i64 = byte_len(text) + 2;
+    for (mut k: i64 = 0; k < byte_len(text); k = k + 1) {
+        b: = text[k];
+        if b < 32u8 {
+            size = size + 5;
+        } else if b == 34u8 || b == 92u8 {
+            size = size + 1;
+        }
+    }
+    return size;
+}
+
 pub fn quote(text: string) -> string {
     hex: string = "0123456789abcdef";
-    mut data: [u8] = array_repeat::<u8>(0u8, byte_len(text) * 6 + 2);
+    mut data: [u8] = array_repeat::<u8>(0u8, quoted_size(text));
     data[0] = 34u8;
     mut n: i64 = 1;
     for (mut i: i64 = 0; i < byte_len(text); i = i + 1) {
@@ -193,7 +225,7 @@ pub fn quote(text: string) -> string {
         }
     }
     data[n] = 34u8;
-    return str::from_utf8(array_copy_range(data, 0, n + 1));
+    return str::from_utf8(data);
 }
 
 fn digit(b: u8) -> bool {
@@ -208,22 +240,23 @@ fn digits(s: string, start: i64) -> i64 {
     return n;
 }
 
-fn number(s: string, start: i64) -> i64 {
+fn number(s: string, start: i64) -> Token {
     mut i: i64 = start;
     if at(s, i) == 45u8 {
         i = i + 1;
     }
     if !digit(at(s, i)) {
-        return -1;
+        return failed(i, "expected-digit");
     }
     if s[i] == 48u8 {
         i = i + 1;
+        if digit(at(s, i)) { return failed(i, "leading-zero"); }
     } else {
         i = digits(s, i);
     }
     if at(s, i) == 46u8 {
         if !digit(at(s, i + 1)) {
-            return -1;
+            return failed(i + 1, "expected-digit");
         }
         i = digits(s, i + 1);
     }
@@ -233,11 +266,11 @@ fn number(s: string, start: i64) -> i64 {
             i = i + 1;
         }
         if !digit(at(s, i)) {
-            return -1;
+            return failed(i, "expected-digit");
         }
         i = digits(s, i);
     }
-    return i;
+    return token(i, "");
 }
 
 pub type Object {
@@ -250,116 +283,140 @@ fn empty(ok: bool) -> Object {
     return Object { valid: ok, names: array_repeat::<string>("", 0), values: array_repeat::<string>("", 0) };
 }
 
-fn scan(s: string, start: i64, depth: i64) -> i64 {
-    if depth > 16 {
-        return -1;
+// Each nested value stays in its original JSON spelling until requested.
+pub enum Value {
+    Fields { fields: Object },
+    Items { values: [string] },
+    Text { text: string },
+    Number { raw: string },
+    Boolean { value: bool },
+    Null,
+    Missing,
+    Error { reason: string, offset: i64 }
+}
+
+fn literal(s: string, start: i64, word: string) -> Token {
+    for (mut i: i64 = 0; i < byte_len(word); i = i + 1) {
+        if at(s, start + i) != word[i] {
+            return failed(start + i, "invalid-literal");
+        }
     }
+    return token(start + byte_len(word), word);
+}
+
+type Group {
+    status: Token,
+    fields: Object
+}
+
+fn rejected(problem: Token) -> Group {
+    return Group { status: problem, fields: empty(false) };
+}
+
+fn scan(s: string, start: i64, depth: i64) -> Token {
+    if depth > 16 { return failed(start, "depth-limit"); }
     c: = at(s, start);
-    if c == 34u8 {
-        return read_string(s, start).end;
-    }
-    if c == 116u8 && part(s, start, start + 4) == "true" {
-        return start + 4;
-    }
-    if c == 102u8 && part(s, start, start + 5) == "false" {
-        return start + 5;
-    }
-    if c == 110u8 && part(s, start, start + 4) == "null" {
-        return start + 4;
-    }
-    if c != 123u8 && c != 91u8 {
-        return number(s, start);
-    }
-    close: u8 = c + 2u8;
+    if c == 34u8 { return read_string(s, start); }
+    if c == 116u8 { return literal(s, start, "true"); }
+    if c == 102u8 { return literal(s, start, "false"); }
+    if c == 110u8 { return literal(s, start, "null"); }
+    if c == 123u8 || c == 91u8 { return group(s, start, depth, false).status; }
+    if c == 45u8 || digit(c) { return number(s, start); }
+    return failed(start, "expected-value");
+}
+
+// Only the outer container needs to retain its values. Nested objects still
+// check their keys after decoding, including escaped spellings of the same key.
+fn group(s: string, start: i64, depth: i64, collect: bool) -> Group {
+    keyed: = s[start] == 123u8;
+    close: u8 = s[start] + 2u8;
     mut i: i64 = ws(s, start + 1);
     if at(s, i) == close {
-        return i + 1;
+        return Group { status: token(i + 1, ""), fields: empty(true) };
     }
-    mut keys: [string] = array_repeat::<string>("", 0);
-    while i < byte_len(s) {
-        if c == 123u8 {
+    mut names: [string] = array_repeat::<string>("", 0);
+    mut values: [string] = array_repeat::<string>("", 0);
+    while true {
+        if keyed {
+            if array_len(names) >= 64 { return rejected(failed(i, "field-limit")); }
             key: = read_string(s, i);
-            if key.end < 0 || array_len(keys) >= 64 {
-                return -1;
+            if key.reason != "" { return rejected(key); }
+            for (k: i64, name: string in borrow names) {
+                if name == key.text { return rejected(failed(i, "duplicate-key")); }
             }
-            for (k: i64, name: string in borrow keys) {
-                if name == key.text {
-                    return -1;
-                }
-            }
-            keys = array_append(keys, key.text);
+            names = array_append(names, key.text);
             i = ws(s, key.end);
-            if at(s, i) != 58u8 {
-                return -1;
-            }
+            if at(s, i) != 58u8 { return rejected(failed(i, "expected-colon")); }
             i = ws(s, i + 1);
         }
-        i = scan(s, i, depth + 1);
-        if i < 0 {
-            return -1;
+        item: = scan(s, i, depth + 1);
+        if item.reason != "" { return rejected(item); }
+        if collect {
+            if array_len(values) == array_capacity(values) {
+                array_reserve(values, 2 * array_len(values) + 1);
+            }
+            if !array_try_push(values, part(s, i, item.end)) {
+                return rejected(failed(i, "capacity"));
+            }
         }
-        i = ws(s, i);
-        if at(s, i) == close {
-            return i + 1;
-        }
-        if at(s, i) != 44u8 {
-            return -1;
-        }
+        i = ws(s, item.end);
+        if at(s, i) == close { break; }
+        if at(s, i) != 44u8 { return rejected(failed(i, "expected-delimiter")); }
         i = ws(s, i + 1);
     }
-    return -1;
+    return Group { status: token(i + 1, ""), fields: Object { valid: true, names: names, values: values } };
+}
+
+fn problem(s: string, item: Token) -> Value {
+    if item.reason != "" {
+        return Value::Error { reason: item.reason, offset: item.end };
+    }
+    return Value::Error { reason: "trailing-data", offset: ws(s, item.end) };
+}
+
+pub fn read(s: string, max_bytes: i64) -> Value {
+    if max_bytes < 0 { return Value::Error { reason: "invalid-limit", offset: 0 }; }
+    if byte_len(s) > max_bytes { return Value::Error { reason: "byte-limit", offset: max_bytes }; }
+    start: = ws(s, 0);
+    c: = at(s, start);
+    if c == 123u8 || c == 91u8 {
+        parsed: = group(s, start, 0, true);
+        if parsed.status.reason != "" || ws(s, parsed.status.end) != byte_len(s) {
+            return problem(s, parsed.status);
+        }
+        if c == 123u8 { return Value::Fields { fields: parsed.fields }; }
+        return Value::Items { values: parsed.fields.values };
+    }
+    item: = scan(s, start, 0);
+    if item.reason != "" || ws(s, item.end) != byte_len(s) { return problem(s, item); }
+    if c == 34u8 { return Value::Text { text: item.text }; }
+    if c == 110u8 { return Value::Null {}; }
+    if c == 116u8 || c == 102u8 { return Value::Boolean { value: c == 116u8 }; }
+    return Value::Number { raw: part(s, start, item.end) };
 }
 
 pub fn valid(s: string) -> bool {
-    end: = scan(s, ws(s, 0), 0);
-    return end >= 0 && ws(s, end) == byte_len(s);
+    item: = scan(s, ws(s, 0), 0);
+    return item.reason == "" && ws(s, item.end) == byte_len(s);
 }
 
 pub fn object(s: string) -> Object {
-    start: = ws(s, 0);
-    if at(s, start) != 123u8 {
-        return empty(false);
+    if at(s, ws(s, 0)) != 123u8 { return empty(false); }
+    Value::Fields { fields: fields } = read(s, byte_len(s)) else { return empty(false); };
+    return fields;
+}
+
+pub fn member(obj: Object, key: string) -> Value {
+    if !obj.valid || array_len(obj.names) != array_len(obj.values) {
+        return Value::Error { reason: "invalid-object", offset: 0 };
     }
-    mut i: i64 = ws(s, start + 1);
-    mut names: [string] = array_repeat::<string>("", 0);
-    mut values: [string] = array_repeat::<string>("", 0);
-    if at(s, i) == 125u8 {
-        return empty(ws(s, i + 1) == byte_len(s));
-    }
-    while i < byte_len(s) {
-        key: = read_string(s, i);
-        if key.end < 0 || array_len(names) >= 64 {
-            return empty(false);
-        }
-        for (k: i64, name: string in borrow names) {
-            if name == key.text {
-                return empty(false);
-            }
-        }
-        i = ws(s, key.end);
-        if at(s, i) != 58u8 {
-            return empty(false);
-        }
-        i = ws(s, i + 1);
-        end: = scan(s, i, 1);
-        if end < 0 {
-            return empty(false);
-        }
-        names = array_append(names, key.text);
-        values = array_append(values, part(s, i, end));
-        i = ws(s, end);
-        if at(s, i) == 125u8 && ws(s, i + 1) == byte_len(s) {
-            return Object { valid: true, names: names, values: values };
-        }
-        if at(s, i) != 44u8 {
-            return empty(false);
-        }
-        i = ws(s, i + 1);
-    }
-    return empty(false);
+    source: = raw(obj, key);
+    if source == "" { return Value::Missing {}; }
+    return read(source, byte_len(source));
 }
 
 pub fn raw(obj: Object, key: string) -> string {
+    if !obj.valid || array_len(obj.names) != array_len(obj.values) { return ""; }
     for (i: i64, name: string in borrow obj.names) {
         if name == key {
             return obj.values[i];
@@ -385,4 +442,84 @@ pub fn boolean(b: bool) -> string {
         return "true";
     }
     return "false";
+}
+
+// Check each raw child at depth one before copying it. Validating only the
+// finished array would let a single entry such as "1,2" insert a second item.
+fn collection(keyed: bool, borrow names: [string], borrow values: [string], limit: i64) -> opt::Option<string> {
+    none: = opt::Option::<string>::None {};
+    if keyed && (array_len(names) != array_len(values) || array_len(names) > 64) {
+        return none;
+    }
+    mut size: i64 = 2;
+    if size > limit { return none; }
+    for (i: i64, raw_value: string in borrow values) {
+        if i > 0 { size = size + 1; }
+        if keyed {
+            for (mut k: i64 = 0; k < i; k = k + 1) {
+                if names[k] == names[i] { return none; }
+            }
+            size = size + quoted_size(names[i]) + 1;
+        }
+        size = size + byte_len(raw_value);
+        if size > limit { return none; }
+        item: = scan(raw_value, ws(raw_value, 0), 1);
+        if item.reason != "" || ws(raw_value, item.end) != byte_len(raw_value) { return none; }
+    }
+    mut data: [u8] = array_repeat::<u8>(0u8, size);
+    data[0] = 91u8;
+    if keyed { data[0] = 123u8; }
+    mut n: i64 = 1;
+    for (i: i64, raw_value: string in borrow values) {
+        if i > 0 {
+            data[n] = 44u8;
+            n = n + 1;
+        }
+        if keyed {
+            key: = quote(names[i]);
+            for (mut k: i64 = 0; k < byte_len(key); k = k + 1) {
+                data[n] = key[k];
+                n = n + 1;
+            }
+            data[n] = 58u8;
+            n = n + 1;
+        }
+        for (mut k: i64 = 0; k < byte_len(raw_value); k = k + 1) {
+            data[n] = raw_value[k];
+            n = n + 1;
+        }
+    }
+    data[n] = data[0] + 2u8;
+    return opt::Option::<string>::Some { value: str::from_utf8(data) };
+}
+
+pub fn encode(item: Value, max_bytes: i64) -> opt::Option<string> {
+    none: = opt::Option::<string>::None {};
+    if max_bytes < 1 { return none; }
+    mut output: string = "";
+    match item {
+        Value::Fields { fields: obj } => {
+            if !obj.valid { return none; }
+            return collection(true, borrow obj.names, borrow obj.values, max_bytes);
+        },
+        Value::Items { values: values } => {
+            return collection(false, borrow values[0 .. 0], borrow values, max_bytes);
+        },
+        Value::Text { text: text } => {
+            if quoted_size(text) > max_bytes { return none; }
+            output = quote(text);
+        },
+        Value::Number { raw: source } => {
+            if byte_len(source) > max_bytes { return none; }
+            parsed: = number(source, 0);
+            if parsed.reason != "" || parsed.end != byte_len(source) { return none; }
+            output = source;
+        },
+        Value::Boolean { value: b } => { output = boolean(b); },
+        Value::Null {} => { output = "null"; },
+        Value::Missing {} => { return none; },
+        Value::Error { reason: _, offset: _ } => { return none; },
+    }
+    if byte_len(output) > max_bytes { return none; }
+    return opt::Option::<string>::Some { value: output };
 }
