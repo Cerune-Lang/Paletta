@@ -75,3 +75,15 @@ entry = "tests/verify.ceru"
 [targets.check-rejection]
 kind = "application"
 entry = "tests/rejections.ceru"
+
+[targets.cisa]
+kind = "library"
+entry = "lib/cisa.ceru"
+
+[targets.trace-cisa]
+kind = "application"
+entry = "src/trace_cisa.ceru"
+
+[targets.trace-cases]
+kind = "test"
+entry = "tests/cisa.ceru"
