@@ -31,6 +31,18 @@ entry = "lib/evidence.ceru"
 kind = "library"
 entry = "lib/verify.ceru"
 
+[targets.exports]
+kind = "library"
+entry = "lib/exports.ceru"
+
+[targets.exports-test]
+kind = "test"
+entry = "tests/exports.ceru"
+
+[targets.export-cases]
+kind = "test"
+entry = "tests/export_cases.ceru"
+
 [targets.json-test]
 kind = "test"
 entry = "tests/json.ceru"

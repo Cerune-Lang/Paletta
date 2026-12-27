@@ -1,0 +1,53 @@
+import "../lib/exports.ceru" as e;
+import "../lib/json.ceru" as j;
+
+fn native(rows: string) -> string {
+    return concat("{\"schema\":\"cerune-native-library-v1\",\"target\":\"x86_64-unknown-linux-gnu\",\"abi\":\"direct\",\"ssa\":false,\"reuse_loads\":true,\"annotate_origins\":false,\"exports\":[", concat(rows, "]}"));
+}
+
+fn wat(rows: string) -> string {
+    return concat("{\"schema\":\"cerune-wat-library-v1\",\"exports\":[", concat(rows, "]}"));
+}
+
+fn mismatch(a: string, b: string, want: string, row: i64) -> bool {
+    e::Comparison::Different { reason: why, index: i } = e::compare(native(a), wat(b)) else { return false; };
+    return why == want && i == row;
+}
+
+fn bad(a: string, b: string, route: string, want: string) -> bool {
+    e::Comparison::Rejected { side: side, reason: why, index: _, offset: _ } = e::compare(native(a), wat(b)) else { return false; };
+    return side == route && why == want;
+}
+
+fn main() -> void {
+    // IDs and declaration offsets are deliberately independent of selection order.
+    a: = "{\"name\":\"Mix\",\"symbol\":\"cerune_export_Mix\",\"function\":7,\"origin\":{\"file\":1,\"start\":7,\"end\":10},\"parameters\":[\"i32\",\"f64\"],\"result\":\"i32\"}";
+    b: = "{\"name\":\"mix\",\"symbol\":\"cerune_export_mix\",\"function\":0,\"origin\":{\"file\":1,\"start\":42,\"end\":45},\"parameters\":[],\"result\":\"f64\"}";
+    i32_type: = "{\"cerune\":\"i32\",\"wasm\":\"i32\",\"internal\":\"i64\"}";
+    f64_type: = "{\"cerune\":\"f64\",\"wasm\":\"f64\",\"internal\":\"f64\"}";
+    first: = concat("{\"name\":\"mix\",\"internal_name\":\"module_1_mix\",\"wrapper\":\"cerune_export_0\",\"function\":0,\"origin\":{\"file\":1,\"start\":42,\"end\":45},\"parameters\":[],\"result\":", concat(f64_type, "}"));
+    prefix: = "{\"name\":\"\\u004dix\",\"internal_name\":\"module_1_Mix\",\"wrapper\":\"cerune_export_1\",\"function\":7,\"origin\":{\"file\":1,\"start\":7,\"end\":10},\"parameters\":[";
+    pair: = j::join(array_copy([a, ",", b]));
+    second: = j::join(array_copy([first, ",", prefix, i32_type, ",", f64_type, "],\"result\":", i32_type, "}"]));
+    e::Comparison::Match { count: n } = e::compare(native(pair), wat(second)) else { print("order"); return; };
+    if n != 2 || !mismatch(a, first, "name", 0) || !mismatch(b, second, "count", -1) { print("selection"); return; }
+    swapped: = j::join(array_copy([first, ",", prefix, f64_type, ",", i32_type, "],\"result\":", i32_type, "}"]));
+    if !mismatch(pair, swapped, "parameter", 0) { print("parameter"); return; }
+    wrong: = concat(first, concat(",", concat(prefix, "],\"result\":{\"cerune\":\"i32\",\"wasm\":\"i32\",\"internal\":\"i32\"}}")));
+    if !bad(pair, wrong, "wat", "result") || !bad(j::join(array_copy([a, ",", a])), second, "native", "duplicate") {
+        print("typed record"); return;
+    }
+    head: = "{\"name\":\"mix\",\"symbol\":\"cerune_export_mix\",\"function\":";
+    tail: = ",\"origin\":{\"file\":1,\"start\":42,\"end\":45},\"parameters\":[],\"result\":\"f64\"}";
+    if !bad(j::join(array_copy([head, "0.0", tail])), first, "native", "declaration")
+        || !bad(j::join(array_copy([head, "9223372036854775808", tail])), first, "native", "declaration")
+        || !mismatch(j::join(array_copy([head, "1", tail])), first, "function", 0) {
+        print("function"); return;
+    }
+    shifted: = j::join(array_copy([head, "0", ",\"origin\":{\"file\":1,\"start\":43,\"end\":46},\"parameters\":[],\"result\":\"f64\"}"]));
+    if !mismatch(shifted, first, "origin", 0) { print("origin"); return; }
+    e::Comparison::Rejected { side: side, reason: why, index: row, offset: pos } = e::compare(native(a), "{\"海\": [1,]}") else {
+        print("syntax"); return;
+    };
+    print(side == "wat" && why == "expected-value" && row == -1 && pos == 11);
+}

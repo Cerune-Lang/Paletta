@@ -43,6 +43,18 @@ fn positions() -> bool {
         && bad("\"ab\0\"", "control-character", 3);
 }
 
+fn array_limits() -> bool {
+    j::Value::Items { values: e } = j::read_array("[]", 2, 0) else { return false; };
+    j::Value::Items { values: a } = j::read_array("[[1,2], 3]", 10, 2) else { return false; };
+    j::Value::Error { reason: code, offset: pos } = j::read_array("[\"海\", 2]", 10, 1) else { return false; };
+    j::Value::Error { reason: shape, offset: at } = j::read_array(" {}", 3, 2) else { return false; };
+    j::Value::Error { reason: neg, offset: _ } = j::read_array("[]", 2, -1) else { return false; };
+    j::Value::Error { reason: size, offset: limit } = j::read_array("[] ", 2, 1) else { return false; };
+    return array_len(e) == 0 && array_len(a) == 2 && a[0] == "[1,2]" && a[1] == "3"
+        && code == "item-limit" && pos == 8 && shape == "expected-array" && at == 1
+        && neg == "invalid-limit" && size == "byte-limit" && limit == 2;
+}
+
 fn limits() -> bool {
     j::Value::Error { reason: code, offset: pos } = j::read("\"海\"", 4) else { return false; };
     j::Value::Error { reason: neg, offset: zero } = j::read("", -1) else { return false; };
@@ -100,5 +112,6 @@ fn main() -> void {
     print(types());
     print(positions());
     print(limits());
+    print(array_limits());
     print(writing());
 }

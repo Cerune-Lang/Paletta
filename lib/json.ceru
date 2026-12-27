@@ -320,14 +320,14 @@ fn scan(s: string, start: i64, depth: i64) -> Token {
     if c == 116u8 { return literal(s, start, "true"); }
     if c == 102u8 { return literal(s, start, "false"); }
     if c == 110u8 { return literal(s, start, "null"); }
-    if c == 123u8 || c == 91u8 { return group(s, start, depth, false).status; }
+    if c == 123u8 || c == 91u8 { return group(s, start, depth, false, 0).status; }
     if c == 45u8 || digit(c) { return number(s, start); }
     return failed(start, "expected-value");
 }
 
 // Only the outer container needs to retain its values. Nested objects still
 // check their keys after decoding, including escaped spellings of the same key.
-fn group(s: string, start: i64, depth: i64, collect: bool) -> Group {
+fn group(s: string, start: i64, depth: i64, collect: bool, max_items: i64) -> Group {
     keyed: = s[start] == 123u8;
     close: u8 = s[start] + 2u8;
     mut i: i64 = ws(s, start + 1);
@@ -348,6 +348,9 @@ fn group(s: string, start: i64, depth: i64, collect: bool) -> Group {
             i = ws(s, key.end);
             if at(s, i) != 58u8 { return rejected(failed(i, "expected-colon")); }
             i = ws(s, i + 1);
+        }
+        if collect && !keyed && array_len(values) >= max_items {
+            return rejected(failed(i, "item-limit"));
         }
         item: = scan(s, i, depth + 1);
         if item.reason != "" { return rejected(item); }
@@ -374,13 +377,25 @@ fn problem(s: string, item: Token) -> Value {
     return Value::Error { reason: "trailing-data", offset: ws(s, item.end) };
 }
 
+// Only the outer array consumes the item count. Check before retaining another
+// raw value, including when the caller chooses a zero-element limit.
+pub fn read_array(s: string, max_bytes: i64, max_items: i64) -> Value {
+    if max_items < 0 { return Value::Error { reason: "invalid-limit", offset: 0 }; }
+    return parse(s, max_bytes, max_items, true);
+}
+
 pub fn read(s: string, max_bytes: i64) -> Value {
+    return parse(s, max_bytes, max_bytes, false);
+}
+
+fn parse(s: string, max_bytes: i64, max_items: i64, array_only: bool) -> Value {
     if max_bytes < 0 { return Value::Error { reason: "invalid-limit", offset: 0 }; }
     if byte_len(s) > max_bytes { return Value::Error { reason: "byte-limit", offset: max_bytes }; }
     start: = ws(s, 0);
     c: = at(s, start);
+    if array_only && c != 91u8 { return Value::Error { reason: "expected-array", offset: start }; }
     if c == 123u8 || c == 91u8 {
-        parsed: = group(s, start, 0, true);
+        parsed: = group(s, start, 0, true, max_items);
         if parsed.status.reason != "" || ws(s, parsed.status.end) != byte_len(s) {
             return problem(s, parsed.status);
         }

@@ -9,6 +9,8 @@ Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, laun
 | Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru) |
 | `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru), [row copy](examples/matrix.ceru) |
 
+[Compare Native and WAT exports](docs/exports.en.md) to spot changes in parameter order, types, results and declaration locations in two reports generated from the same source.
+
 ## Prepare a trusted compiler
 
 Extract the Windows x64 or Linux x64 `cerune-kit` from [Cerune v0.12.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.12.0) and put the directory containing `cerune` on PATH.
@@ -21,7 +23,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and four libraries for Luve ([`json`](docs/json.en.md), `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) checks configuration, JSON, evidence, addition, division by zero, array indexing and row copies on four routes without launching children.
+The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and five libraries for other applications ([`json`](docs/json.en.md), [`exports`](docs/exports.en.md), `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) exercises each example on four routes without child process permissions.
 
 Append `--case configure-linux` or `--case configure-windows` to the `project test` command to try creating a configuration without an output directory. Each route must report `unconfigured` at line 6, column 5 of `std:fs` before writing `process.json`, with empty stdout. The `--case configure-usage` example omits the Linux supervisor path and checks that the program prints usage and exits normally.
 
