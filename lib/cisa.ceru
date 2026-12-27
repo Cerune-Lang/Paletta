@@ -74,6 +74,8 @@ pub fn compare(borrow expected: [string], borrow actual: [string]) -> Comparison
             }
             if !present {
                 field = "missing-line";
+            } else if instruction != is_step(candidate) {
+                field = "line-kind";
             } else if at_end(row, at) && at_end(candidate, at) {
                 field = "line-ending";
             }

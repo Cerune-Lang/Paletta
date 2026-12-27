@@ -133,7 +133,8 @@ Different{step: 2, line: 3, offset: 188, field: "r7"}
 
 - `step` counts executed instructions and `line` counts lines of the reference, both starting at 1. An `OUT` value belongs to the instruction on the next line. Trailing stop messages use `step: 0`. The byte `offset` starts at 0 and includes line endings.
 - The [comparison function](lib/cisa.ceru) takes two arrays of strings, one string per line including its ending. It reports only the position and field of the first difference in the reference. Each trace allows up to 202 lines of up to 256 bytes each, including line endings.
-- `Identical` means both traces contain instruction rows and match byte for byte. Use a reference checked for instruction order and output, for example with [Cisa's tests](https://github.com/Cerune-Lang/Cisa/blob/386a2fa9e1fdfa638583cf1a38c99ce4e0eda6c7/scripts/check_cpu.py).
+- Paletta recognizes instruction rows by the prefix `{pc: ` (including the trailing space). If only one row is an instruction, for example after a duplicated `OUT` value, it reports `field: "line-kind"`. Use [Cisa's tests](https://github.com/Cerune-Lang/Cisa/blob/386a2fa9e1fdfa638583cf1a38c99ce4e0eda6c7/scripts/check_cpu.py) to validate instruction order and output.
+- `Different` and `Rejected` also exit successfully. In automation, check the exit code and require stdout to match `Identical` with the expected instruction count. This means both traces contain instructions and match byte for byte.
 
 ### Verify an earlier single-file CPU run
 
