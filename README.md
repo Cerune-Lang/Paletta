@@ -25,6 +25,8 @@ cerune project plan paletta --manifest Cerune.toml --route vm
 
 [登録一覧](Cerune.toml)には、設定を作る `configure`、検証する `paletta`、他のアプリから使える [`json`](docs/json.ja.md)・[`exports`](docs/exports.ja.md)・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml)では、子プロセスの起動権限を使わずに各例を4経路で確認できます。
 
+[JSON の使い方](docs/json.ja.md)では、設定を型に変換する例と、長い配列を1件ずつ読む例を試せます。
+
 `project test` に `--case configure-linux` または `--case configure-windows` を付けると、保存先を指定せずに設定を作る例を試せます。`process.json` を書く前に `std:fs` の6行5列で `unconfigured` と報告し、出力が空なら合格です。`--case configure-usage` では Linux 用の引数から監督プログラムのパスを省き、使い方を表示して終了することを確認します。
 
 [CI](.github/workflows/check.yml) は加算結果とゼロ除算までの出力・停止位置を4経路で照合します。v0.11.0 でも、上の `project test` に `--case sum` または `--case stop` を付けてこの2例を試せます。

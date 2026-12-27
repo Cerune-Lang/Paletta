@@ -44,6 +44,14 @@ fn main() -> void {
         || !mismatch(j::join(array_copy([head, "1", tail])), first, "function", 0) {
         print("function"); return;
     }
+    mut args: string = "false";
+    for (mut i: i64 = 1; i < 32; i = i + 1) { args = concat(args, ",\"i32\""); }
+    bad_prefix: = concat(head, "0,\"origin\":{\"file\":1,\"start\":42,\"end\":45},\"parameters\":[");
+    suffix: = "],\"result\":\"f64\"}";
+    if !bad(j::join(array_copy([bad_prefix, args, suffix])), first, "native", "parameter")
+        || !bad(j::join(array_copy([bad_prefix, args, ",\"i32\"", suffix])), first, "native", "parameters") {
+        print("parameter count"); return;
+    }
     shifted: = j::join(array_copy([head, "0", ",\"origin\":{\"file\":1,\"start\":43,\"end\":46},\"parameters\":[],\"result\":\"f64\"}"]));
     if !mismatch(shifted, first, "origin", 0) { print("origin"); return; }
     e::Comparison::Rejected { side: side, reason: why, index: row, offset: pos } = e::compare(native(a), "{\"海\": [1,]}") else {
