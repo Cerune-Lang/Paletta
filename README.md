@@ -78,6 +78,22 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 
 記録名を省くと標準出力だけで確認できます。記録は新規作成で、再現には同じ計画とソース、コンパイラが必要です。v2 は各 SHA-256、判定、出力量、停止位置を記録します。本文や実行パスは手元に残し、共有前にハッシュも確認してください。旧 Python 版の記録を使う場合は[当時の版](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375)を使います。
 
+### 失敗した経路を調べる
+
+`passed` が `false` なら、`routes` の各行で `status` を確認します。`timeout` は時間超過、`output-limit` は出力量の超過です。どちらもその経路で検証が終わり、`agreement` は `null` になります。
+
+`mismatch` は実行結果が計画と違うことを示します。標準出力が違う行だけに `stdout_diff` が付きます。例えば、[ゼロ除算の例](examples/stop.ceru)で計画に `"海\r\n"` と書き、実際には `"海\n"` が出た場合、出力に関する項目は次のようになります。
+
+```json
+{
+  "stdout_bytes": 4,
+  "stdout_diff": {"expected_bytes": 5, "offset": 3, "line_endings_only": true},
+  "stdout_matches": false
+}
+```
+
+`offset` は先頭を 0 として数えた UTF-8 の最初の不一致位置です。ここでは「海」の3バイトが一致し、次の改行で違いが現れます。片方が先に終わった場合は短い方のバイト数です。`line_endings_only` が `true` なら、両方の CRLF を LF にそろえると全文が一致します。合否は元のバイト列で決まるため、計画の改行とプログラムの出力を確認してください。記録には長さと位置、判定だけが加わります。
+
 ### 保存した Paletta で同じ記録を確かめる
 
 例として、公開版 v0.12.0 で上の `verify` を実行して作った `examples/array.record.json` を使います。`target/process.json` に登録したコンパイラはそのままにして、以下の2行は [Cerune の開発版 616d271e](https://github.com/Cerune-Lang/Cerune/blob/616d271e6adab632412e37d788bf3c993a7f9e1f/docs/design/owned-routes.ja.md#保存したアプリで子プロセスを実行する) で実行します。Paletta 自体を IR に保存して起動し、配列の例を先ほどと同じ6経路で検証します。

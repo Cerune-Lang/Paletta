@@ -16,6 +16,11 @@
       "sha256": "3b669fda26980fa1c10d1c1c6df9bbe8e4660349d7729381017a71cd67e91985",
       "stdout": ""
     },
+    "crlf": {
+      "source": "wrong.ceru",
+      "sha256": "3b669fda26980fa1c10d1c1c6df9bbe8e4660349d7729381017a71cd67e91985",
+      "stdout": "private\r\n"
+    },
     "site": {
       "source": "site.ceru",
       "sha256": "7babe83f3d0ff755c00b69f3efd6f9af3f5d8113b8628dd5a500741a8efbf01a",

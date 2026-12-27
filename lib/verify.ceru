@@ -164,6 +164,9 @@ fn check(item: plan::Case, identity: string) -> Verdict {
         same: = item.output == out;
         matched: = same && ((item.reason == "" && exit == 0 && err == "") || (exit == 1 && id != ""));
         ok = ok && matched;
+        if !same {
+            rows = concat(rows, record::stdout_diff(item.output, out));
+        }
         rows = concat(rows, record::outcome(exit, matched, same, describe_stop(item, id)));
     }
     return Verdict { passed: ok && agree, record: record::finish(identity, rows, agree, ok && agree) };

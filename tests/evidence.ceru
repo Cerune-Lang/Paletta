@@ -2,6 +2,13 @@ import "../lib/evidence.ceru" as evidence;
 import "../lib/json.ceru" as j;
 
 fn main() -> void {
+    if evidence::stdout_diff("海\n", "海\n") != "" { return; }
+    if evidence::stdout_diff("海\n", "海") != ",\"stdout_diff\":{\"expected_bytes\":4,\"offset\":3,\"line_endings_only\":false}" { return; }
+    if evidence::stdout_diff("海", "流") != ",\"stdout_diff\":{\"expected_bytes\":3,\"offset\":2,\"line_endings_only\":false}" { return; }
+    if evidence::stdout_diff("海\n山\r\n", "海\r\n山\n") != ",\"stdout_diff\":{\"expected_bytes\":9,\"offset\":3,\"line_endings_only\":true}" { return; }
+    if evidence::stdout_diff("a\nb", "a\r\nc") != ",\"stdout_diff\":{\"expected_bytes\":3,\"offset\":1,\"line_endings_only\":false}" { return; }
+    if evidence::stdout_diff("\r", "\n") != ",\"stdout_diff\":{\"expected_bytes\":1,\"offset\":0,\"line_endings_only\":false}" { return; }
+    if evidence::stdout_diff("\r\n", "\r\r\n") != ",\"stdout_diff\":{\"expected_bytes\":2,\"offset\":1,\"line_endings_only\":false}" { return; }
     a: = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     b: = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     cpu: = "{\"schema\":\"paletta-record-v2\",\"case\":\"cisa\",\"plan_sha256\":\"752c2d34a1411ea6b291ea8c8b36a739507cc90ff46da50fb98f6f6f225e0ab6\",\"source_sha256\":\"e73f7452976e0352c5dce7a71b4a4d31177599c5b9487d16192b1289d614e0e8\",\"compiler_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"limits\":{\"timeout_ms\":5000,\"output_bytes\":65536},\"routes\":[{\"route\":\"hir\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null},{\"route\":\"mir\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null},{\"route\":\"ssa\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null},{\"route\":\"vm\",\"stdout_bytes\":9,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null}],\"agreement\":true,\"passed\":true}";

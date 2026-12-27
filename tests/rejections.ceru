@@ -13,6 +13,26 @@ fn contains(text: string, term: string) -> bool {
     return i >= 0;
 }
 
+// Both limits interrupt the first child. Parse the single row so the case
+// name in the header can never satisfy the status check.
+fn interrupted(rows: string, expected: string) -> bool {
+    if !str::starts_with(rows, "[") || !str::ends_with(rows, "]") { return false; }
+    row: = j::object(j::part(rows, 1, byte_len(rows) - 1));
+    return row.valid && array_len(row.names) == 3 && j::field(row, "route") == "hir" && j::field(row, "status") == expected && j::raw(row, "stdout_bytes") != "";
+}
+
+fn mismatch(rows: string, name: string) -> bool {
+    mut detail: string = ",\"stdout_bytes\":0,\"exit\":1,\"status\":\"mismatch\",\"stdout_matches\":true,\"stop\":null}";
+    if name == "wrong" || name == "crlf" {
+        mut diff: string = "{\"expected_bytes\":0,\"offset\":0,\"line_endings_only\":false}";
+        if name == "crlf" {
+            diff = "{\"expected_bytes\":9,\"offset\":7,\"line_endings_only\":true}";
+        }
+        detail = j::join(array_copy([",\"stdout_bytes\":8,\"stdout_diff\":", diff, ",\"exit\":0,\"status\":\"mismatch\",\"stdout_matches\":false,\"stop\":null}"]));
+    }
+    return rows == j::join(array_copy(["[{\"route\":\"hir\"", detail, ",{\"route\":\"mir\"", detail, ",{\"route\":\"ssa\"", detail, ",{\"route\":\"vm\"", detail, "]"]));
+}
+
 fn main() -> void {
     p: = plan::load("reject.json");
     if p.compiler == "" {
@@ -27,22 +47,25 @@ fn main() -> void {
             continue;
         }
         r: = harness::verify(p, c.name, "");
-        if r.passed || !j::valid(r.record) || contains(r.record, "private") {
+        doc: = j::object(r.record);
+        if r.passed || !doc.valid || j::field(doc, "case") != c.name || j::raw(doc, "passed") != "false" || contains(r.record, "private") {
             print("invalid");
             return;
         }
+        rows: = j::raw(doc, "routes");
+        agreement: = j::raw(doc, "agreement");
         if c.name == "build" {
-            if !contains(r.record, "\"stage\":\"build\",\"status\":\"build-failed\"") || !contains(r.record, "\"agreement\":null") || !contains(r.record, "saved-ir") || contains(r.record, "saved-vm") {
+            if agreement != "null" || !str::ends_with(rows, ",{\"route\":\"saved-ir\",\"stage\":\"build\",\"status\":\"build-failed\"}]") || contains(rows, "saved-vm") || contains(rows, "stdout_diff") {
                 print("missing build failure");
                 return;
             }
         } else if c.name == "timeout" || c.name == "output-limit" {
-            if !contains(r.record, j::quote(c.name)) || !contains(r.record, "\"agreement\":null") || contains(r.record, "\"route\":\"mir\"") {
-                print(r.record);
+            if agreement != "null" || !interrupted(rows, c.name) {
+                print("unexpected interruption");
                 return;
             }
-        } else if !contains(r.record, "\"agreement\":true") || !contains(r.record, "\"status\":\"mismatch\"") {
-            print("all routes made the same mistake");
+        } else if agreement != "true" || !mismatch(rows, c.name) {
+            print("unexpected mismatch");
             return;
         }
         print("ok");
