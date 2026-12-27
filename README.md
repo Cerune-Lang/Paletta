@@ -9,6 +9,8 @@
 | 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru) |
 | `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru)、[行のコピー](examples/matrix.ceru) |
 
+[Native と WAT の公開関数を比較する](docs/exports.ja.md)例では、同じソースから生成した公開一覧を読み、引数の順序や型、戻り値、宣言位置の違いを調べます。
+
 ## 準備
 
 Windows x64 または Linux x64 用の [Cerune v0.12.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.12.0) から `cerune-kit` を展開し、`cerune` のあるディレクトリを PATH に加えます。
@@ -21,7 +23,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-[登録一覧](Cerune.toml) には、設定を作る `configure`、検証する `paletta`、Luve に公開する [`json`](docs/json.ja.md)・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml) は子プロセスを使わず、設定作成・JSON・検証記録・加算・ゼロ除算・配列の添字・行のコピーを各4経路で照合します。
+[登録一覧](Cerune.toml)には、設定を作る `configure`、検証する `paletta`、他のアプリから使える [`json`](docs/json.ja.md)・[`exports`](docs/exports.ja.md)・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml)では、子プロセスの起動権限を使わずに各例を4経路で確認できます。
 
 `project test` に `--case configure-linux` または `--case configure-windows` を付けると、保存先を指定せずに設定を作る例を試せます。`process.json` を書く前に `std:fs` の6行5列で `unconfigured` と報告し、出力が空なら合格です。`--case configure-usage` では Linux 用の引数から監督プログラムのパスを省き、使い方を表示して終了することを確認します。
 

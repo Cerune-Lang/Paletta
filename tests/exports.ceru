@@ -1,0 +1,18 @@
+// Read one line from each generator. Tests also exercise the public library
+// on the same input in the HIR, MIR, SSA and VM routes.
+import "../lib/exports.ceru" as exports;
+import "std:io" as io;
+
+fn main() -> void {
+    io::ReadLine::Line { text: native } = io::read_line(32768) else { print("missing-native"); return; };
+    io::ReadLine::Line { text: wat } = io::read_line(32768) else { print("missing-wat"); return; };
+    match exports::compare(native, wat) {
+        exports::Comparison::Match { count: count } => { print("match"); print(count); },
+        exports::Comparison::Different { reason: reason, index: row } => {
+            print("different"); print(reason); print(row);
+        },
+        exports::Comparison::Rejected { side: side, reason: reason, index: row, offset: pos } => {
+            print("rejected"); print(side); print(reason); print(row); print(pos);
+        },
+    }
+}

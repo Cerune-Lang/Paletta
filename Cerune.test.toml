@@ -27,12 +27,30 @@ termination = "runtime-stop"
 stdout = ""
 stop = { family = "file-v1", code = "unconfigured", source = "std:fs", line = 6, column = 5 }
 
+[tests.exports]
+target = "exports-test"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+{"abi":"checked","annotate_origins":true,"exports":[{"function":0,"name":"add","origin":{"end":10,"file":1,"start":7},"parameters":["f64","f64"],"result":"f64","symbol":"cerune_checked_add"},{"function":1,"name":"contrast","origin":{"end":80,"file":1,"start":72},"parameters":["i32","i32"],"result":"i32","symbol":"cerune_checked_contrast"}],"reuse_loads":false,"schema":"cerune-native-library-v1","ssa":false,"target":"x86_64-unknown-linux-gnu"}
+{"schema":"cerune-wat-library-v1","exports":[{"name":"add","function":0,"internal_name":"module_1_add","wrapper":"cerune_export_0","parameters":[{"cerune":"f64","wasm":"f64","internal":"f64"},{"cerune":"f64","wasm":"f64","internal":"f64"}],"result":{"cerune":"f64","wasm":"f64","internal":"f64"},"origin":{"file":1,"start":7,"end":10}},{"name":"contrast","function":1,"internal_name":"module_1_contrast","wrapper":"cerune_export_1","parameters":[{"cerune":"i32","wasm":"i32","internal":"i64"},{"cerune":"i32","wasm":"i32","internal":"i64"}],"result":{"cerune":"i32","wasm":"i32","internal":"i64"},"origin":{"file":1,"start":72,"end":80}}]}
+'''
+[tests.exports.expect]
+termination = "normal"
+stdout = "match\n2\n"
+
+[tests.export-cases]
+target = "export-cases"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.export-cases.expect]
+termination = "normal"
+stdout = "true\n"
+
 [tests.json]
 target = "json-test"
 routes = ["hir", "mir", "ssa", "vm"]
 [tests.json.expect]
 termination = "normal"
-stdout = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
+stdout = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
 
 [tests.sum]
 target = "sum"

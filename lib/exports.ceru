@@ -1,0 +1,186 @@
+// Compare declarations in two reports from the same compilation inputs.
+// The report contains only fixed reasons, counts and zero-based positions.
+import "json.ceru" as j;
+import "std:num" as num;
+
+pub enum Comparison {
+    Match { count: i64 },
+    Different { reason: string, index: i64 },
+    Rejected { side: string, reason: string, index: i64, offset: i64 }
+}
+
+type Function {
+    name: string,
+    id: i64,
+    file: i64,
+    start: i64,
+    end: i64,
+    parameters: [string],
+    result: string
+}
+
+enum Manifest {
+    Valid { rows: [Function] },
+    Invalid { reason: string, index: i64, offset: i64 }
+}
+
+fn invalid(reason: string, index: i64) -> Manifest {
+    return Manifest::Invalid { reason: reason, index: index, offset: -1 };
+}
+
+// The JSON reader already checks the grammar. Require an unsigned decimal
+// spelling and an exact conversion. File and function numbers are never f64.
+fn integer(obj: j::Object, key: string) -> i64 {
+    raw: = j::raw(obj, key);
+    if raw == "" || raw[0] == 45u8 { return -1; }
+    num::ParseI64::Value { value: n } = num::parse_i64(raw) else { return -1; };
+    return n;
+}
+
+fn identifier(s: string) -> bool {
+    if s == "" { return false; }
+    for (mut i: i64 = 0; i < byte_len(s); i = i + 1) {
+        b: = s[i];
+        if b == 95u8 || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) {
+            continue;
+        }
+        if i == 0 || b < 48u8 || b > 57u8 { return false; }
+    }
+    return true;
+}
+
+fn scalar(raw: string, native: bool) -> string {
+    if native {
+        t: = j::decode(raw);
+        if t == "bool" || t == "f32" || t == "f64"
+            || t == "i8" || t == "i16" || t == "i32" || t == "i64"
+            || t == "u8" || t == "u16" || t == "u32" || t == "u64" {
+            return t;
+        }
+        return "";
+    }
+    desc: = j::object(raw);
+    if !desc.valid || array_len(desc.names) != 3 { return ""; }
+    t: = j::field(desc, "cerune");
+    if j::field(desc, "wasm") != t { return ""; }
+    inside: = j::field(desc, "internal");
+    if (t == "i32" && inside == "i64") || (t == "f64" && inside == "f64") { return t; }
+    return "";
+}
+
+fn flag(obj: j::Object, key: string) -> bool {
+    value: = j::raw(obj, key);
+    return value == "true" || value == "false";
+}
+
+fn parse(input: string, native: bool) -> Manifest {
+    value: = j::read(input, 32768);
+    j::Value::Fields { fields: root } = value else {
+        j::Value::Error { reason: reason, offset: pos } = value else {
+            return invalid("document", -1);
+        };
+        return Manifest::Invalid { reason: reason, index: -1, offset: pos };
+    };
+    mut prefix: string = "cerune_export_";
+    if native {
+        if array_len(root.names) != 7 || j::field(root, "schema") != "cerune-native-library-v1" {
+            return invalid("schema", -1);
+        }
+        if j::field(root, "target") != "x86_64-unknown-linux-gnu" { return invalid("target", -1); }
+        abi: = j::field(root, "abi");
+        if abi == "checked" { prefix = "cerune_checked_"; }
+        else if abi != "direct" { return invalid("abi", -1); }
+        if !flag(root, "ssa") || !flag(root, "reuse_loads") || !flag(root, "annotate_origins") {
+            return invalid("options", -1);
+        }
+    } else if array_len(root.names) != 2 || j::field(root, "schema") != "cerune-wat-library-v1" {
+        return invalid("schema", -1);
+    }
+    j::Value::Items { values: list } = j::read_array(j::raw(root, "exports"), 32768, 32) else {
+        return invalid("exports", -1);
+    };
+    if array_len(list) == 0 { return invalid("exports", -1); }
+    empty: = array_repeat::<string>("", 0);
+    blank: = Function { name: "", id: 0, file: 0, start: 0, end: 0, parameters: empty, result: "" };
+    mut rows: [Function] = array_repeat::<Function>(blank, 0);
+    array_reserve(rows, array_len(list));
+    for (i: i64, entry: string in borrow list) {
+        row: = j::object(entry);
+        name: = j::field(row, "name");
+        id: = integer(row, "function");
+        if !row.valid || !identifier(name) || id < 0 { return invalid("declaration", i); }
+        if native {
+            if array_len(row.names) != 6 || j::field(row, "symbol") != concat(prefix, name) {
+                return invalid("symbol", i);
+            }
+        } else if array_len(row.names) != 7 || j::field(row, "internal_name") == ""
+            || j::field(row, "wrapper") != concat(prefix, j::decimal(i)) {
+            return invalid("wrapper", i);
+        }
+        span: = j::object(j::raw(row, "origin"));
+        file: = integer(span, "file");
+        start: = integer(span, "start");
+        end: = integer(span, "end");
+        if !span.valid || array_len(span.names) != 3 || file < 1 || start < 0 || end < start
+            || end - start != byte_len(name) { return invalid("origin", i); }
+        for (k: i64, prior: Function in borrow rows) {
+            if prior.name == name || prior.id == id { return invalid("duplicate", i); }
+            if file == prior.file && start < prior.end && prior.start < end { return invalid("overlap", i); }
+        }
+        result: = scalar(j::raw(row, "result"), native);
+        if result == "" { return invalid("result", i); }
+        j::Value::Items { values: args } = j::read_array(j::raw(row, "parameters"), 32768, 32) else {
+            return invalid("parameters", i);
+        };
+        mut types: [string] = array_repeat::<string>("", array_len(args));
+        for (k: i64, arg: string in borrow args) {
+            t: = scalar(arg, native);
+            if t == "" { return invalid("parameter", i); }
+            types[k] = t;
+        }
+        item: = Function { name: name, id: id, file: file, start: start, end: end,
+            parameters: types, result: result };
+        if !array_try_push(rows, item) { return invalid("capacity", i); }
+    }
+    return Manifest::Valid { rows: rows };
+}
+
+fn check(a: Function, borrow others: [Function]) -> string {
+    for (i: i64, b: Function in borrow others) {
+        if a.name != b.name { continue; }
+        if a.id != b.id { return "function"; }
+        if a.file != b.file || a.start != b.start || a.end != b.end { return "origin"; }
+        if array_len(a.parameters) != array_len(b.parameters) { return "arity"; }
+        for (k: i64, t: string in borrow a.parameters) {
+            if t != b.parameters[k] { return "parameter"; }
+        }
+        if a.result != b.result { return "result"; }
+        return "";
+    }
+    return "name";
+}
+
+pub fn compare(native: string, wat: string) -> Comparison {
+    match parse(native, true) {
+        Manifest::Invalid { reason: why, index: row, offset: pos } => {
+            return Comparison::Rejected { side: "native", reason: why, index: row, offset: pos };
+        },
+        Manifest::Valid { rows: left } => {
+            match parse(wat, false) {
+                Manifest::Invalid { reason: why, index: row, offset: pos } => {
+                    return Comparison::Rejected { side: "wat", reason: why, index: row, offset: pos };
+                },
+                Manifest::Valid { rows: right } => {
+                    if array_len(left) != array_len(right) {
+                        return Comparison::Different { reason: "count", index: -1 };
+                    }
+                    for (i: i64, row: Function in borrow left) {
+                        diff: = check(row, borrow right);
+                        if diff != "" { return Comparison::Different { reason: diff, index: i }; }
+                    }
+                    return Comparison::Match { count: array_len(left) };
+                },
+            }
+        },
+    }
+}
