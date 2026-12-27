@@ -80,13 +80,14 @@ fn token(end: i64, text: string) -> Token {
     return Token { end: end, text: text, reason: "" };
 }
 
-fn read_string(s: string, start: i64) -> Token {
+fn read_string(s: string, start: i64, keep: bool) -> Token {
     if at(s, start) != 34u8 {
         return failed(start, "expected-string");
     }
     mut i: i64 = start + 1;
     while i < byte_len(s) && s[i] >= 32u8 && s[i] != 92u8 {
         if s[i] == 34u8 {
+            if !keep { return token(i + 1, ""); }
             return token(i + 1, part(s, start + 1, i));
         }
         i = i + 1;
@@ -182,7 +183,7 @@ fn read_string(s: string, start: i64) -> Token {
 
 // The caller can distinguish an empty JSON string from a missing field via raw().
 pub fn decode(s: string) -> string {
-    token: = read_string(s, 0);
+    token: = read_string(s, 0, true);
     if token.reason != "" || token.end != byte_len(s) {
         return "";
     }
@@ -306,70 +307,165 @@ fn literal(s: string, start: i64, word: string) -> Token {
     return token(start + byte_len(word), word);
 }
 
-type Group {
-    status: Token,
-    fields: Object
+// Half-open byte positions in the original document.
+pub type Span {
+    start: i64,
+    end: i64
 }
 
-fn rejected(problem: Token) -> Group {
-    return Group { status: problem, fields: empty(false) };
+enum Keep {
+    Nothing, Raw, Positions
+}
+
+type Group {
+    status: Token,
+    names: [string],
+    values: [string],
+    spans: [Span]
+}
+
+fn empty_group(status: Token) -> Group {
+    return Group { status: status, names: array_repeat::<string>("", 0),
+        values: array_repeat::<string>("", 0), spans: array_repeat::<Span>(Span { start: 0, end: 0 }, 0) };
 }
 
 fn scan(s: string, start: i64, depth: i64) -> Token {
     if depth > 16 { return failed(start, "depth-limit"); }
     c: = at(s, start);
-    if c == 34u8 { return read_string(s, start); }
+    if c == 34u8 { return read_string(s, start, depth == 0); }
     if c == 116u8 { return literal(s, start, "true"); }
     if c == 102u8 { return literal(s, start, "false"); }
     if c == 110u8 { return literal(s, start, "null"); }
-    if c == 123u8 || c == 91u8 { return group(s, start, depth, false, 0).status; }
+    if c == 123u8 || c == 91u8 { return group(s, start, depth, Keep::Nothing {}, byte_len(s)).status; }
     if c == 45u8 || digit(c) { return number(s, start); }
     return failed(start, "expected-value");
 }
 
 // Only the outer container needs to retain its values. Nested objects still
 // check their keys after decoding, including escaped spellings of the same key.
-fn group(s: string, start: i64, depth: i64, collect: bool, max_items: i64) -> Group {
+fn group(s: string, start: i64, depth: i64, keep: Keep, max_items: i64) -> Group {
     keyed: = s[start] == 123u8;
     close: u8 = s[start] + 2u8;
     mut i: i64 = ws(s, start + 1);
     if at(s, i) == close {
-        return Group { status: token(i + 1, ""), fields: empty(true) };
+        return empty_group(token(i + 1, ""));
     }
     mut names: [string] = array_repeat::<string>("", 0);
     mut values: [string] = array_repeat::<string>("", 0);
+    mut spans: [Span] = array_repeat::<Span>(Span { start: 0, end: 0 }, 0);
     while true {
         if keyed {
-            if array_len(names) >= 64 { return rejected(failed(i, "field-limit")); }
-            key: = read_string(s, i);
-            if key.reason != "" { return rejected(key); }
+            if array_len(names) >= 64 { return empty_group(failed(i, "field-limit")); }
+            key: = read_string(s, i, true);
+            if key.reason != "" { return empty_group(key); }
             for (k: i64, name: string in borrow names) {
-                if name == key.text { return rejected(failed(i, "duplicate-key")); }
+                if name == key.text { return empty_group(failed(i, "duplicate-key")); }
             }
             names = array_append(names, key.text);
             i = ws(s, key.end);
-            if at(s, i) != 58u8 { return rejected(failed(i, "expected-colon")); }
+            if at(s, i) != 58u8 { return empty_group(failed(i, "expected-colon")); }
             i = ws(s, i + 1);
         }
-        if collect && !keyed && array_len(values) >= max_items {
-            return rejected(failed(i, "item-limit"));
+        if !keyed && array_len(values) + array_len(spans) >= max_items {
+            return empty_group(failed(i, "item-limit"));
         }
         item: = scan(s, i, depth + 1);
-        if item.reason != "" { return rejected(item); }
-        if collect {
-            if array_len(values) == array_capacity(values) {
-                array_reserve(values, 2 * array_len(values) + 1);
-            }
-            if !array_try_push(values, part(s, i, item.end)) {
-                return rejected(failed(i, "capacity"));
-            }
+        if item.reason != "" { return empty_group(item); }
+        match keep {
+            Keep::Nothing {} => {},
+            Keep::Raw {} => {
+                if array_len(values) == array_capacity(values) {
+                    array_reserve(values, 2 * array_len(values) + 1);
+                }
+                if !array_try_push(values, part(s, i, item.end)) {
+                    return empty_group(failed(i, "capacity"));
+                }
+            },
+            Keep::Positions {} => {
+                if array_len(spans) == array_capacity(spans) {
+                    mut capacity: i64 = 2 * array_len(spans) + 1;
+                    if !keyed && capacity > max_items { capacity = max_items; }
+                    array_reserve(spans, capacity);
+                }
+                if !array_try_push(spans, Span { start: i, end: item.end }) {
+                    return empty_group(failed(i, "capacity"));
+                }
+            },
         }
         i = ws(s, item.end);
         if at(s, i) == close { break; }
-        if at(s, i) != 44u8 { return rejected(failed(i, "expected-delimiter")); }
+        if at(s, i) != 44u8 { return empty_group(failed(i, "expected-delimiter")); }
         i = ws(s, i + 1);
     }
-    return Group { status: token(i + 1, ""), fields: Object { valid: true, names: names, values: values } };
+    return Group { status: token(i + 1, ""), names: names, values: values, spans: spans };
+}
+
+// Index one complete object before selecting nested arrays. Reading a child
+// uses offsets in this same input, even when earlier keys used escapes.
+pub type FieldIndex {
+    input: string,
+    names: [string],
+    spans: [Span]
+}
+
+pub enum Indexed {
+    Fields { fields: FieldIndex },
+    Other,
+    Error { reason: string, offset: i64 }
+}
+
+fn index_root(input: string, start: i64) -> Group {
+    if at(input, start) == 123u8 { return group(input, start, 0, Keep::Positions {}, 0); }
+    return empty_group(scan(input, start, 0));
+}
+
+pub fn index_object(input: string, max_bytes: i64) -> Indexed {
+    if max_bytes < 0 { return Indexed::Error { reason: "invalid-limit", offset: 0 }; }
+    if byte_len(input) > max_bytes { return Indexed::Error { reason: "byte-limit", offset: max_bytes }; }
+    start: = ws(input, 0);
+    parsed: = index_root(input, start);
+    item: = parsed.status;
+    if item.reason != "" { return Indexed::Error { reason: item.reason, offset: item.end }; }
+    after: = ws(input, item.end);
+    if after != byte_len(input) { return Indexed::Error { reason: "trailing-data", offset: after }; }
+    if at(input, start) != 123u8 { return Indexed::Other {}; }
+    return Indexed::Fields { fields: FieldIndex { input: input, names: parsed.names, spans: parsed.spans } };
+}
+
+fn contains(input: string, span: Span) -> bool {
+    return span.start >= 0 && span.start < span.end && span.end <= byte_len(input);
+}
+
+fn locate(obj: FieldIndex, key: string) -> Span {
+    if array_len(obj.names) == array_len(obj.spans) {
+        for (i: i64, name: string in borrow obj.names) {
+            if name == key { return obj.spans[i]; }
+        }
+    }
+    return Span { start: 0, end: 0 };
+}
+
+pub fn indexed_raw(obj: FieldIndex, key: string) -> string {
+    span: = locate(obj, key);
+    if !contains(obj.input, span) { return ""; }
+    return part(obj.input, span.start, span.end);
+}
+
+pub fn item_spans(obj: FieldIndex, key: string, max_items: i64) -> opt::Option<[Span]> {
+    none: = opt::Option::<[Span]>::None {};
+    span: = locate(obj, key);
+    if max_items < 0 || !contains(obj.input, span) || obj.input[span.start] != 91u8 { return none; }
+    list: = group(obj.input, span.start, 0, Keep::Positions {}, max_items);
+    if list.status.reason != "" || list.status.end != span.end { return none; }
+    return opt::Option::<[Span]>::Some { value: list.spans };
+}
+
+pub fn object_at(input: string, span: Span) -> opt::Option<FieldIndex> {
+    none: = opt::Option::<FieldIndex>::None {};
+    if !contains(input, span) || input[span.start] != 123u8 { return none; }
+    row: = group(input, span.start, 0, Keep::Positions {}, 0);
+    if row.status.reason != "" || row.status.end != span.end { return none; }
+    return opt::Option::<FieldIndex>::Some { value: FieldIndex { input: input, names: row.names, spans: row.spans } };
 }
 
 fn problem(s: string, item: Token) -> Value {
@@ -444,12 +540,14 @@ fn parse(s: string, max_bytes: i64, max_items: i64, array_only: bool) -> Value {
     c: = at(s, start);
     if array_only && c != 91u8 { return Value::Error { reason: "expected-array", offset: start }; }
     if c == 123u8 || c == 91u8 {
-        parsed: = group(s, start, 0, true, max_items);
+        parsed: = group(s, start, 0, Keep::Raw {}, max_items);
         if parsed.status.reason != "" || ws(s, parsed.status.end) != byte_len(s) {
             return problem(s, parsed.status);
         }
-        if c == 123u8 { return Value::Fields { fields: parsed.fields }; }
-        return Value::Items { values: parsed.fields.values };
+        if c == 123u8 {
+            return Value::Fields { fields: Object { valid: true, names: parsed.names, values: parsed.values } };
+        }
+        return Value::Items { values: parsed.values };
     }
     item: = scan(s, start, 0);
     if item.reason != "" || ws(s, item.end) != byte_len(s) { return problem(s, item); }

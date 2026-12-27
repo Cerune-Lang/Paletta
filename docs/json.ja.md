@@ -54,7 +54,7 @@ images: opt::Option<bool> = j::optional::<bool>(j::as_bool(j::member(obj, "image
 
 [件数を数える例](../examples/array_space.ceru)の `walk` は `first_item(input, max_bytes, max_items)` から始め、`Item` が返るたびに `next_item(rest)` に進みます。`raw` は要素の JSON 表記、`index` は先頭を 0 とする番号、`offset` は元の入力内のバイト位置です。`rest` には返された値をそのまま渡します。
 
-**入力全体の成功は `End { count }` で確定します。** たとえば `[7,]` では最初の `7` を読んだ後で `Error` が返ります。ファイル保存などの操作は最後まで検証してから行います。[公開関数の比較](../lib/exports.ceru)では、引数の型を順に取り出し、引数が 32 件を超えた場合は先頭の型が不正でも件数のエラーを優先します。
+**入力全体の成功は `End { count }` で確定します。** たとえば `[7,]` では最初の `7` を読んだ後で `Error` が返ります。ファイル保存などの操作は最後まで検証してから行います。
 
 ```sh
 cerune run-vm examples/array_space.ceru -- keep '[7,7,7]'
@@ -70,6 +70,25 @@ Windows x86-64 の Cerune 0.12.0 で、引数に空白なしで `7` を並べた
 | 4,096 | 196,592 B | 8 B |
 
 この数値は配列用の上限だけを測ったものです。どちらも入力全文を文字列として保持します。要素が長い場合や、オブジェクトの重複名を検査する場合は作業用の配列が大きくなります。
+
+## 配列を含む文書から必要な値を選ぶ
+
+`{"exports":[{"name":"add"}]}` から先頭の名前を読む例です。冒頭の `j` に加えて `import "std:option" as opt;` を使います。例では名前が空の場合と読取りに失敗した場合の両方で空文字列を返します。
+
+```cerune
+fn first_name(input: string) -> string {
+    j::Indexed::Fields { fields: doc } = j::index_object(input, 32768) else { return ""; };
+    opt::Option::<[j::Span]>::Some { value: rows } = j::item_spans(doc, "exports", 32) else { return ""; };
+    if array_len(rows) == 0 { return ""; }
+    opt::Option::<j::FieldIndex>::Some { value: first } = j::object_at(input, rows[0]) else { return ""; };
+    return j::decode(j::indexed_raw(first, "name"));
+}
+```
+
+- `index_object` は全文を検査します。`Fields` が保持するのは入力、復号済みの名前、値のバイト位置です。他の種類の JSON なら `Other`、不正な入力なら `Error` に理由と位置が入ります。
+- `item_spans` は配列の各要素について、元の文書での開始位置と終了位置の次のバイトを返します。空配列は `Some` の中が空になります。項目の欠落、配列以外の値、件数超過や負の上限では `None` を返します。
+- `object_at` には同じ入力と要素の位置を渡します。範囲がオブジェクト1件に一致すれば `Some` が返ります。`indexed_raw` は選んだ値だけを元の JSON 表記で切り出します。項目が欠けていれば空文字列です。
+- 選んだ配列や要素は元の入力上で再び読みます。[公開関数の比較](exports.ja.md)では、関数や引数の一覧を丸ごと文字列にする費用を抑えられます。
 
 ## 入力と出力の確認
 
