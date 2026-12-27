@@ -16,8 +16,9 @@ fn contains(text: string, term: string) -> bool {
 // Both limits interrupt the first child. Parse the single row so the case
 // name in the header can never satisfy the status check.
 fn interrupted(rows: string, expected: string) -> bool {
-    if !str::starts_with(rows, "[") || !str::ends_with(rows, "]") { return false; }
-    row: = j::object(j::part(rows, 1, byte_len(rows) - 1));
+    j::Value::Items { values: values } = j::read(rows, 16384) else { return false; };
+    if array_len(values) != 1 { return false; }
+    row: = j::object(values[0]);
     return row.valid && array_len(row.names) == 3 && j::field(row, "route") == "hir" && j::field(row, "status") == expected && j::raw(row, "stdout_bytes") != "";
 }
 

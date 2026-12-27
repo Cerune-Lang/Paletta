@@ -163,16 +163,19 @@ pub fn load_checked(filename: string) -> Load {
         spec: = json::object(rows.values[i]);
         file: = json::field(spec, "source");
         sha: = json::field(spec, "sha256");
-        stdout: = json::raw(spec, "stdout");
-        if !name_ok(name) || !spec.valid || !str::ends_with(file, ".ceru") || !name_ok(json::part(file, 0, byte_len(file) - 5)) || byte_len(sha) != 64 || stdout == "" || stdout[0] != 34u8 {
+        if !name_ok(name) || !spec.valid || !str::ends_with(file, ".ceru") || !name_ok(json::part(file, 0, byte_len(file) - 5)) || byte_len(sha) != 64 {
             return Load::Invalid {};
         }
-        images: = json::raw(spec, "images");
-        if images != "" && images != "true" && images != "false" {
+        json::Value::Text { text: stdout } = json::member(spec, "stdout") else {
             return Load::Invalid {};
-        }
+        };
+        mut images: bool = false;
         mut fields: i64 = 3;
-        if images != "" {
+        if json::raw(spec, "images") != "" {
+            json::Value::Boolean { value: enabled } = json::member(spec, "images") else {
+                return Load::Invalid {};
+            };
+            images = enabled;
             fields = fields + 1;
         }
         stop: = json::raw(spec, "stop");
@@ -180,7 +183,7 @@ pub fn load_checked(filename: string) -> Load {
         mut start: i64 = 0;
         mut end: i64 = 0;
         source: = fs::read_text(file, 65536);
-        if (images == "true" && byte_len(source) > 16384) || index(source, "import") >= 0 {
+        if (images && byte_len(source) > 16384) || index(source, "import") >= 0 {
             return Load::Invalid {};
         }
         actual: = digest("--stdin", source);
@@ -204,7 +207,7 @@ pub fn load_checked(filename: string) -> Load {
             }
             end = start + byte_len(term);
         }
-        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: json::decode(stdout), reason: code, start: start, end: end, images: images == "true" });
+        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: stdout, reason: code, start: start, end: end, images: images });
     }
     return Load::Ready { book: Plan { compiler: id, hash: hash, cases: cases } };
 }

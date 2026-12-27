@@ -1,4 +1,94 @@
 import "../lib/json.ceru" as j;
+import "std:option" as opt;
+
+fn types() -> bool {
+    source: = " { \"stdout\":\"\", \"images\":false, \"value\":null, \"a\":[1e-2,\"\\ud834\\udd1e\",-0] } ";
+    j::Value::Fields { fields: obj } = j::read(source, byte_len(source)) else { return false; };
+    j::Value::Text { text: output } = j::member(obj, "stdout") else { return false; };
+    j::Value::Boolean { value: enabled } = j::member(obj, "images") else { return false; };
+    j::Value::Null {} = j::member(obj, "value") else { return false; };
+    j::Value::Missing {} = j::member(obj, "absent") else { return false; };
+    return obj.names[0] == "stdout" && output == "" && !enabled && numeric_items(obj);
+}
+
+fn numeric_items(obj: j::Object) -> bool {
+    j::Value::Items { values: items } = j::member(obj, "a") else { return false; };
+    if array_len(items) != 3 || items[0] != "1e-2" || items[2] != "-0" { return false; }
+    j::Value::Text { text: music } = j::read(items[1], 14) else { return false; };
+    j::Value::Number { raw: number } = j::read(" 9223372036854775808 ", 21) else { return false; };
+    return music == "𝄞" && number == "9223372036854775808";
+}
+
+fn bad(input: string, reason: string, offset: i64) -> bool {
+    j::Value::Error { reason: code, offset: pos } = j::read(input, byte_len(input)) else { return false; };
+    return !j::valid(input) && code == reason && pos == offset;
+}
+
+fn positions() -> bool {
+    return bad("", "expected-value", 0)
+        && bad("{\"海\": [1,]}", "expected-value", 11)
+        && bad("{\"a\":0,\"\\u0061\":1}", "duplicate-key", 7)
+        && bad("[{\"x\" 2}]", "expected-colon", 6)
+        && bad("[0 2]", "expected-delimiter", 3)
+        && bad("true \r\nnull", "trailing-data", 7)
+        && bad("transcript", "invalid-literal", 2)
+        && bad("01", "leading-zero", 1)
+        && bad("1e-", "expected-digit", 3)
+        && bad("\"a\\q\"", "invalid-escape", 3)
+        && bad("\"\\u10Q2\"", "invalid-hex", 5)
+        && bad("\"\\ud800\"", "unpaired-surrogate", 1)
+        && bad("\"\\ud800\\u00ff\"", "unpaired-surrogate", 1)
+        && bad("\"\\udc00\"", "unpaired-surrogate", 1)
+        && bad("\"\\\"海", "unterminated-string", 6)
+        && bad("\"ab\0\"", "control-character", 3);
+}
+
+fn limits() -> bool {
+    j::Value::Error { reason: code, offset: pos } = j::read("\"海\"", 4) else { return false; };
+    j::Value::Error { reason: neg, offset: zero } = j::read("", -1) else { return false; };
+    if code != "byte-limit" || pos != 4 || neg != "invalid-limit" || zero != 0 { return false; }
+    mut deep: string = "0";
+    for (mut i: i64 = 0; i < 16; i = i + 1) {
+        deep = concat("[", concat(deep, "]"));
+    }
+    if !j::valid(deep) || !bad(concat("[", concat(deep, "]")), "depth-limit", 17) { return false; }
+    if !reject(j::Value::Items { values: array_copy([deep]) }, 100) { return false; }
+    mut many: string = "{";
+    for (mut k: i64 = 0; k < 64; k = k + 1) {
+        if k != 0 { many = concat(many, ","); }
+        many = concat(many, concat(j::quote(j::decimal(k)), ":0"));
+    }
+    return j::object(concat(many, "}")).valid && bad(concat(many, ",\"x\":0}"), "field-limit", byte_len(many) + 1);
+}
+
+fn reject(item: j::Value, limit: i64) -> bool {
+    opt::Option::<string>::None {} = j::encode(item, limit) else { return false; };
+    return true;
+}
+
+fn roundtrip(source: string, expected: string) -> bool {
+    item: = j::read(source, byte_len(source));
+    opt::Option::<string>::Some { value: text } = j::encode(item, byte_len(expected)) else { return false; };
+    return text == expected && j::valid(text) && reject(item, byte_len(expected) - 1);
+}
+
+fn writing() -> bool {
+    obj: = j::Object { valid: true, names: array_copy(["a", "a"]), values: array_copy(["0", "1"]) };
+    broken: = j::Object { valid: true, names: array_copy(["a"]), values: array_repeat::<string>("", 0) };
+    j::Value::Error { reason: reason, offset: _ } = j::member(broken, "a") else { return false; };
+    return reason == "invalid-object" && reject(j::Value::Fields { fields: broken }, 100)
+        && reject(j::Value::Fields { fields: obj }, 100)
+        && reject(j::Value::Items { values: array_copy(["1,2"]) }, 100)
+        && reject(j::Value::Number { raw: "false" }, 100)
+        && reject(j::read("invalid", 7), 100)
+        && reject(j::Value::Missing {}, 100)
+        && roundtrip(" { \"x\\\"\" : [true, false], \"\\u0041\" : -0 }", "{\"x\\\"\":[true, false],\"A\":-0}")
+        && roundtrip("[ \"海\", 1, {} ]", "[\"海\",1,{}]")
+        && roundtrip("[]", "[]") && roundtrip("{}", "{}")
+        && roundtrip(" 1.250e+400 ", "1.250e+400")
+        && roundtrip("\"\\u0000\\r\\n\\\"海\"", "\"\\u0000\\u000d\\u000a\\\"海\"")
+        && roundtrip("true", "true") && roundtrip("null", "null");
+}
 
 fn main() -> void {
     obj: = j::object(" { \"name\" : \"\\ud834\\udd1e海\", \"id\": -2, \"foo\": [1,true,{},null] } \r\n");
@@ -7,4 +97,8 @@ fn main() -> void {
     print(!j::valid("[1,]") && !j::valid("00") && !j::valid("{\"x\":0,\"\\u0078\":2}"));
     print(!j::valid("1e-") && !j::valid("\"\\ud800\"") && !j::valid("\"\\udc00\"") && !j::valid("\"\\uXY00\""));
     print(j::valid("-2.0001E+4") && !j::object("{\"a\":1} {}").valid);
+    print(types());
+    print(positions());
+    print(limits());
+    print(writing());
 }
