@@ -78,6 +78,22 @@ Setting `"images": true` in the [plan](examples/plan.json) limits the source to 
 
 Omit the record filename for stdout only. Record creation is exclusive. Replay requires the same plan, source and compiler. The v2 record contains their SHA-256 values, verdicts, output lengths and stop sites. Keep the original text and paths locally. Review hashes before sharing. Use the [previous version](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375) for Python v1 records.
 
+### Find the cause of a failed check
+
+When `passed` is `false`, check `status` in each row of `routes`. A `timeout` means the child exceeded the time limit. An `output-limit` means it produced too much output. Either condition ends the check at that route with `agreement` set to `null`.
+
+A `mismatch` means the result differs from the plan. Only rows with different stdout include `stdout_diff`. For example, if the plan for [division by zero](examples/stop.ceru) expects `"海\r\n"` and the program prints `"海\n"`, the output fields look like this.
+
+```json
+{
+  "stdout_bytes": 4,
+  "stdout_diff": {"expected_bytes": 5, "offset": 3, "line_endings_only": true},
+  "stdout_matches": false
+}
+```
+
+`offset` counts UTF-8 bytes from zero to the first difference. Here the three bytes of 海 match and the newline differs. If one output ends first, the offset equals the shorter length. A value of `true` for `line_endings_only` means the entire outputs match after converting CRLF to LF on both sides. Paletta judges the original bytes, so check the line endings in the plan and the program. The record adds only the expected length, offset and verdict.
+
 ### Replay the same record with a saved copy of Paletta
 
 Use `examples/array.record.json` created by running `verify` above with Cerune v0.12.0. Keep the compiler registered in `target/process.json` unchanged. For the two commands below, use [Cerune development build 616d271e](https://github.com/Cerune-Lang/Cerune/blob/616d271e6adab632412e37d788bf3c993a7f9e1f/docs/design/owned-routes.en.md#run-a-child-process-from-a-saved-application). The same six routes still check the array example. Here you save and run Paletta itself as IR.

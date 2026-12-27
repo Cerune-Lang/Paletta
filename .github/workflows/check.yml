@@ -111,9 +111,19 @@ jobs:
           }
           $replay = & $ce @app replay plan.json array array.record.json
           if ($LASTEXITCODE -or $record -cne $replay) { throw "replay" }
-          foreach ($case in 'wrong','site','reason','output-limit','timeout','build') {
+          foreach ($case in 'wrong','crlf','site','reason','output-limit','timeout','build') {
             $result = & $ce project run check-rejection @common --route vm @worker --file-root tests/data -- $case
             if ($LASTEXITCODE -or $result -ne 'ok') { throw "$case failed" }
+          }
+          # Preserve the case names but make each child hit the opposite limit.
+          $swapped = (New-Item -ItemType Directory target/swapped).FullName
+          Copy-Item -LiteralPath tests/data/timeout.ceru,tests/data/output-limit.ceru -Destination $swapped
+          $plan = Get-Content -Raw tests/data/reject.json | ConvertFrom-Json
+          $plan.cases = @{ timeout = $plan.cases.'output-limit'; 'output-limit' = $plan.cases.timeout }
+          $plan | ConvertTo-Json -Depth 8 | Set-Content "$swapped/reject.json" -Encoding utf8NoBOM
+          foreach ($case in 'timeout','output-limit') {
+            $result = & $ce project run check-rejection @common --route vm @worker --file-root $swapped -- $case
+            if ($LASTEXITCODE -or $result -cne 'unexpected interruption') { throw "$case accepted the other limit" }
           }
       - name: Get the reviewed 17-word Cisa demo
         uses: actions/checkout@v6
