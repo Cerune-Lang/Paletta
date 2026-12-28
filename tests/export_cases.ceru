@@ -19,6 +19,11 @@ fn bad(a: string, b: string, route: string, want: string) -> bool {
     return side == route && why == want;
 }
 
+fn wat_float(parameter: string, result: string) -> string {
+    row: = "{\"name\":\"step\",\"internal_name\":\"module_1_step\",\"wrapper\":\"cerune_export_0\",\"function\":0,\"origin\":{\"file\":1,\"start\":7,\"end\":11},\"parameters\":[";
+    return j::join(array_copy([row, parameter, "],\"result\":", result, "}"]));
+}
+
 fn main() -> void {
     // IDs and declaration offsets are deliberately independent of selection order.
     a: = "{\"name\":\"Mix\",\"symbol\":\"cerune_export_Mix\",\"function\":7,\"origin\":{\"file\":1,\"start\":7,\"end\":10},\"parameters\":[\"i32\",\"f64\"],\"result\":\"i32\"}";
@@ -37,6 +42,21 @@ fn main() -> void {
     if !bad(pair, wrong, "wat", "result") || !bad(j::join(array_copy([a, ",", a])), second, "native", "duplicate") {
         print("typed record"); return;
     }
+
+    step: = "{\"name\":\"step\",\"symbol\":\"cerune_export_step\",\"function\":0,\"origin\":{\"file\":1,\"start\":7,\"end\":11},\"parameters\":[\"f32\"],\"result\":\"f32\"}";
+    f32_type: = "{\"cerune\":\"f32\",\"wasm\":\"f32\",\"internal\":\"f32\"}";
+    wide_arg: = "{\"cerune\":\"f32\",\"wasm\":\"f64\",\"internal\":\"f32\"}";
+    wide_result: = "{\"cerune\":\"f32\",\"wasm\":\"f32\",\"internal\":\"f64\"}";
+    e::Comparison::Match { count: count } = e::compare(native(step), wat(wat_float(f32_type, f32_type))) else {
+        print("f32"); return;
+    };
+    if count != 1 || !mismatch(step, wat_float(f64_type, f32_type), "parameter", 0)
+        || !mismatch(step, wat_float(f32_type, f64_type), "result", 0)
+        || !bad(step, wat_float(wide_arg, f32_type), "wat", "parameter")
+        || !bad(step, wat_float(f32_type, wide_result), "wat", "result") {
+        print("f32 mapping"); return;
+    }
+
     head: = "{\"name\":\"mix\",\"symbol\":\"cerune_export_mix\",\"function\":";
     tail: = ",\"origin\":{\"file\":1,\"start\":42,\"end\":45},\"parameters\":[],\"result\":\"f64\"}";
     if !bad(j::join(array_copy([head, "0.0", tail])), first, "native", "declaration")
