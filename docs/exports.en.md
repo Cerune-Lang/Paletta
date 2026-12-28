@@ -58,6 +58,7 @@ On Windows x86-64 with Cerune 0.12.0 we passed the same two lines from the [expo
 ## What is checked
 
 - Each document may contain up to 32,768 bytes, 1–32 exports and 0–32 parameters per function. IDs and positions use nonnegative decimal integers that fit in `i64`. File IDs start at 1. Names use case-sensitive ASCII letters, digits and underscores with a leading letter or underscore.
-- For `cerune-native-library-v1`, check Linux x86-64 GNU, `direct` or `checked`, the corresponding symbol spelling and boolean generation options. For `cerune-wat-library-v1`, check the selection index in each `wrapper` and every type mapping. For instance, a public `i32` is a Wasm `i32` and an internal `i64`.
+- For `cerune-native-library-v1`, check Linux x86-64 GNU, `direct` or `checked`, the corresponding symbol spelling and boolean generation options. For `cerune-wat-library-v1`, check the selection index in each `wrapper` and every type mapping. An `i32` parameter or result uses Wasm `i32` and internal `i64`. For floating-point values, `cerune`, `wasm` and `internal` must all say `f32` or all say `f64`.
+  A valid `f32` parameter paired with a Native `f64` gives `Different`. Mixing widths within one WAT descriptor gives `Rejected`.
 - Both readers check for duplicate names and function IDs, overlapping declaration name ranges and unknown fields. Entries are paired by public name. Each pair must have the same function ID, file ID and start and end bytes. Use the same input files and loading order for both generators.
 - A match establishes agreement between the declarations in the reports. Check the source contents, actual binaries, values and failure behavior through their own tests.

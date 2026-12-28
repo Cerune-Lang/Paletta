@@ -64,7 +64,7 @@ fn scalar(raw: string, native: bool) -> string {
     t: = j::field(desc, "cerune");
     if j::field(desc, "wasm") != t { return ""; }
     inside: = j::field(desc, "internal");
-    if (t == "i32" && inside == "i64") || (t == "f64" && inside == "f64") { return t; }
+    if (t == "i32" && inside == "i64") || ((t == "f32" || t == "f64") && inside == t) { return t; }
     return "";
 }
 
