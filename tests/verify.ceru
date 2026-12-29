@@ -11,6 +11,22 @@ fn contains(text: string, term: string) -> bool {
     return i >= 0;
 }
 
+// Reproduce a successful v2 record with the current plan, source and compiler digests.
+fn legacy_sum(book: plan::Plan, example: plan::Case) -> string {
+    mut rows: string = "";
+    for (i: i64, route: string in ["hir", "mir", "ssa", "vm", "saved-ir", "saved-vm"]) {
+        if i > 0 { rows = concat(rows, ","); }
+        rows = json::join(array_copy([rows, "{\"route\":", json::quote(route),
+            ",\"stdout_bytes\":3,\"exit\":0,\"status\":\"matched\",\"stdout_matches\":true,\"stop\":null}"]));
+    }
+    return json::join(array_copy([
+        "{\"schema\":\"paletta-record-v2\",\"case\":\"sum\",\"plan_sha256\":", json::quote(book.hash),
+        ",\"source_sha256\":", json::quote(example.sha), ",\"compiler_sha256\":", json::quote(book.compiler),
+        ",\"limits\":{\"timeout_ms\":5000,\"output_bytes\":65536},\"routes\":[", rows,
+        "],\"agreement\":true,\"passed\":true}"
+    ]));
+}
+
 fn main() -> void {
     p: = plan::load("plan.json");
     if plan::list(p) != "[\"sum\",\"stop\",\"array\",\"matrix\"]" || plan::image_cases(p) != "[\"sum\",\"array\",\"matrix\"]" {
@@ -27,7 +43,9 @@ fn main() -> void {
             print("unexpected evidence");
             return;
         }
-        again: = harness::verify(p, example.name, first.record);
+        mut saved: string = first.record;
+        if example.name == "sum" { saved = legacy_sum(p, example); }
+        again: = harness::verify(p, example.name, saved);
         if !again.passed || first.record != again.record {
             print("replay");
             return;

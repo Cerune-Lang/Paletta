@@ -35,6 +35,10 @@ entry = "src/compare_output.ceru"
 kind = "library"
 entry = "lib/verify.ceru"
 
+[targets.timeout-progress]
+kind = "test"
+entry = "tests/timeout_progress.ceru"
+
 [targets.constant-evaluations]
 kind = "library"
 entry = "lib/constant_evaluations.ceru"

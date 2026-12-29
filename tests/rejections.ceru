@@ -13,13 +13,38 @@ fn contains(text: string, term: string) -> bool {
     return i >= 0;
 }
 
-// Both limits interrupt the first child. Parse the single row so the case
-// name in the header can never satisfy the status check.
-fn interrupted(rows: string, expected: string) -> bool {
+// Both limits interrupt the first child. Read the status from its only route row.
+fn interrupted(rows: string, expected: string, input_bytes: i64) -> bool {
     j::Value::Items { values: values } = j::read(rows, 16384) else { return false; };
     if array_len(values) != 1 { return false; }
     row: = j::object(values[0]);
-    return row.valid && array_len(row.names) == 3 && j::field(row, "route") == "hir" && j::field(row, "status") == expected && j::raw(row, "stdout_bytes") != "";
+    if !row.valid || j::field(row, "route") != "hir" || j::field(row, "status") != expected || j::raw(row, "stdout_bytes") == "" {
+        return false;
+    }
+    if expected == "output-limit" { return array_len(row.names) == 3; }
+    if array_len(row.names) != 4 || j::raw(row, "stdout_bytes") != "0" { return false; }
+
+    // This child consumes its entire source and then loops without printing.
+    progress: = j::object(j::raw(row, "progress"));
+    known: = j::raw(progress, "progress_known");
+    size: = j::decimal(input_bytes);
+    done: = "{\"status\":\"complete\",\"termination_requested\":true}";
+    return progress.valid && array_len(progress.names) == 9
+        && j::field(progress, "phase") == "wait" && j::field(progress, "started") == "yes"
+        && (known == "true" || known == "false")
+        && j::raw(progress, "stdin_requested") == size && j::raw(progress, "stdin_accepted") == size
+        && j::raw(progress, "stdout_read") == "0" && j::raw(progress, "stderr_read") == "0"
+        && j::raw(progress, "cleanup") == done && j::raw(progress, "cleanup_reported") == done;
+}
+
+fn failed_build(rows: string) -> bool {
+    j::Value::Items { values: values } = j::read(rows, 16384) else { return false; };
+    if array_len(values) != 5 { return false; }
+    for (i: i64, route: string in ["hir", "mir", "ssa", "vm"]) {
+        row: = j::object(values[i]);
+        if j::field(row, "route") != route || j::field(row, "status") != "matched" { return false; }
+    }
+    return values[4] == "{\"route\":\"saved-ir\",\"stage\":\"build\",\"status\":\"build-failed\"}";
 }
 
 fn mismatch(rows: string, name: string) -> bool {
@@ -56,12 +81,15 @@ fn main() -> void {
         rows: = j::raw(doc, "routes");
         agreement: = j::raw(doc, "agreement");
         if c.name == "build" {
-            if agreement != "null" || !str::ends_with(rows, ",{\"route\":\"saved-ir\",\"stage\":\"build\",\"status\":\"build-failed\"}]") || contains(rows, "saved-vm") || contains(rows, "stdout_diff") {
+            if agreement != "null" || !failed_build(rows) || contains(rows, "stdout_diff") {
                 print("missing build failure");
                 return;
             }
         } else if c.name == "timeout" || c.name == "output-limit" {
-            if agreement != "null" || !interrupted(rows, c.name) {
+            if agreement != "null" || !interrupted(rows, c.name, byte_len(c.source))
+                || j::raw(doc, "limits") != "{\"timeout_ms\":5000,\"output_bytes\":65536}"
+                || array_len(doc.names) != 9 || contains(r.record, "--source-stdin") || contains(r.record, "while true")
+                || contains(r.record, "/") || contains(r.record, "\\") {
                 print("unexpected interruption");
                 return;
             }
