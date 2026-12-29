@@ -23,14 +23,7 @@ fn args(route: string, image: string) -> [string] {
     return array_copy([command, "--source-stdin", "--diagnostic-format", "runtime-v1"]);
 }
 
-fn invoke(input: [u8], arguments: [string], building: bool) -> p::Outcome {
-    mut out: u64 = 65536;
-    mut err: u64 = 65536;
-    if building {
-        // Only a successful image goes to the next child. Any diagnostic rejects it.
-        out = 131072;
-        err = 4096;
-    }
+fn invoke(input: [u8], arguments: [string], out: u64, err: u64) -> p::Outcome {
     return child::run(p::Request { target: "compiler", arguments: arguments, stdin: input, stdout_limit: out, stderr_limit: err, timeout_ms: 5000, });
 }
 
@@ -125,7 +118,7 @@ fn check(item: plan::Case, identity: string) -> Verdict {
             kind = "vm";
         }
         if kind != "" {
-            built: = invoke(input, array_copy(["build", kind, "--source-stdin", "--include-sources", "--stdout"]), true);
+            built: = invoke(input, array_copy(["build", kind, "--source-stdin", "--include-sources", "--stdout"]), item.image_bytes, 4096);
             status: = plan::exited(built.report);
             if status != 0 || array_len(built.stderr) != 0 || array_len(built.stdout) == 0 {
                 mut reason: string = "build-failed";
@@ -137,7 +130,7 @@ fn check(item: plan::Case, identity: string) -> Verdict {
             // The image includes source text. Only the registered compiler receives it.
             input = built.stdout;
         }
-        actual: = invoke(input, args(route, kind), false);
+        actual: = invoke(input, args(route, kind), 65536, 65536);
         exit: = plan::exited(actual.report);
         length: = array_len(actual.stdout);
         rows = concat(rows, record::row(route, length));
@@ -181,7 +174,15 @@ pub fn verify(book: plan::Plan, name: string, replay: string) -> Verdict {
         if name != item.name {
             continue;
         }
-        identity: = record::header(name, book.hash, item.sha, book.compiler);
+        // Library callers may construct a Case directly without reading a plan.
+        if item.image_bytes == 0 || item.image_bytes > plan::MAX_IMAGE_BYTES {
+            return error("invalid-plan");
+        }
+        mut identity: = record::header(name, book.hash, item.sha, book.compiler);
+        if item.image_bytes != plan::DEFAULT_IMAGE_BYTES {
+            if !item.images { return error("invalid-plan"); }
+            identity = concat(identity, concat(",\"image_bytes\":", j::decimal(i64(item.image_bytes))));
+        }
         if replay != "" && (!str::starts_with(replay, concat(identity, ",\"routes\":[")) || !str::ends_with(replay, ",\"passed\":true}")) {
             return error("replay-input");
         }

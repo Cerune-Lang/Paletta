@@ -6,6 +6,9 @@ import "std:string" as str;
 import "std:process" as p;
 import "std:process::run" as child;
 
+pub const DEFAULT_IMAGE_BYTES: u64 = 131072;
+pub const MAX_IMAGE_BYTES: u64 = 1048576;
+
 pub type Case {
     name: string,
     source: string,
@@ -15,6 +18,7 @@ pub type Case {
     start: i64,
     end: i64,
     images: bool,
+    image_bytes: u64 = DEFAULT_IMAGE_BYTES,
 }
 
 pub type Plan {
@@ -218,8 +222,15 @@ pub fn load_checked(filename: string) -> Load {
             numeric = allowed;
             fields = fields + 1;
         }
-        // The published image builder accepts single-file input without imports.
-        if images && numeric { return Load::Invalid {}; }
+        mut image_bytes: u64 = DEFAULT_IMAGE_BYTES;
+        if json::raw(spec, "image_bytes") != "" {
+            res::Result::<u64, json::ConversionError>::Ok { value: n } = json::as_u64(json::member(spec, "image_bytes")) else {
+                return Load::Invalid {};
+            };
+            if !images || n == 0 || n > MAX_IMAGE_BYTES { return Load::Invalid {}; }
+            image_bytes = n;
+            fields = fields + 1;
+        }
         stop: = json::raw(spec, "stop");
         mut code: string = "";
         mut start: i64 = 0;
@@ -249,7 +260,7 @@ pub fn load_checked(filename: string) -> Load {
             }
             end = start + byte_len(term);
         }
-        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: stdout, reason: code, start: start, end: end, images: images });
+        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: stdout, reason: code, start: start, end: end, images: images, image_bytes: image_bytes });
     }
     return Load::Ready { book: Plan { compiler: id, hash: hash, cases: cases } };
 }
