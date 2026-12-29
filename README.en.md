@@ -6,8 +6,8 @@ Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, laun
 
 | Case setting | Routes | Examples |
 | --- | --- | --- |
-| Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru), [bytes remaining in a packet](examples/numeric/program.ceru), [callback selection](examples/callbacks/program.ceru) |
-| `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru), [row copy](examples/matrix.ceru), [packet receipt (development build)](examples/receipt/program.ceru) |
+| Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru), [bytes remaining in a packet](examples/numeric/program.ceru), [callback selection](examples/callbacks/program.ceru), [recovery from division by zero](examples/runtime/program.ceru) |
+| `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru), [row copy](examples/matrix.ceru), [packet receipt (development build)](examples/receipt/program.ceru), [replaying recovery (development build)](examples/runtime/plan.json) |
 
 [Compare Native and WAT exports](docs/exports.en.md) to spot changes in parameter order, types, results and declaration locations in two reports generated from the same source.
 
@@ -110,9 +110,23 @@ With `numeric_imports` set to `true`, the source may begin with either or both d
 | `import "std:num" as num;` | Parse integers from strings with Cerune v0.12.0 |
 | `import "std:num::format" as fmt;` | Format integers as strings with a development build that includes [Cerune #753](https://github.com/Cerune-Lang/Cerune/pull/753). `fmt::hex_u64(255u64)` returns `"ff"` |
 
-Any occurrence of `import` after these declarations results in `invalid-plan`, even in a comment or a string. If you omit `numeric_imports` or set it to `false`, Paletta checks the entire source for `import`.
+Any occurrence of `import` after these declarations results in `invalid-plan`, even in a comment or a string. When both `numeric_imports` and `runtime_imports` are absent or `false`, Paletta checks the entire source for `import`.
 
 If the compiler registered in `target/process.json` can build IR and VM images from standard input containing `import`, add `"images": true` to `numeric` to check the same four lines on six routes. With v0.12.0, this produces `build-failed` on `saved-ir`. Even if the first four routes match, the overall result has `passed` set to `false` and `agreement` set to `null`.
+
+### Continue after division by zero
+
+The [hourly rate example](examples/runtime/program.ceru) divides 120 by 2, 0 and 3 in turn. `rt::attempt` returns the reason for the failed division, so the program reaches the final calculation. The [plan](examples/runtime/plan.json) lists three lines in `stdout` (`60`, `division-by-zero` and `40`) and omits `stop`. Each route records `exit` as `0` and `stop` as `null`.
+
+Use `recover` with Cerune v0.12.0 to compare four routes.
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/runtime --process-config target/process.json -- verify plan.json recover
+```
+
+Register a development build of Cerune that supports IR 71 and VM 64 as `compiler` to compare six routes with `recover-images`. End the command above with `verify plan.json recover-images program.record.json` to save a record. Then use `replay plan.json recover-images program.record.json` to repeat the check.
+
+With `"runtime_imports": true`, the first line may contain `import "std:runtime" as rt;` exactly once. Keep the spelling and spacing shown here and use LF or CRLF. Paletta returns `invalid-plan` if both `numeric_imports` and `runtime_imports` are `true` or if `import` appears again, even in a comment or string. For example, adding `import "std:fs" as fs;` on line 2 stops the check when Paletta reads the plan.
 
 ### Choose the IR and VM image size limit
 
@@ -229,7 +243,7 @@ Confirm the origin of the records using a trusted CI run or a local build. To ex
 3. Add each new input and replay filename to `file-read` under `[run.paletta]`. Add only new record names to `file-create`. Review the new digest.
 4. [Luve](https://github.com/Cerune-Lang/Luve) can run a named case with paletta_verify using the same plan.
 
-The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. All cases, including those using numeric modules, start with EOF on stdin and no external permissions.
+The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. All cases, including those using numeric modules or `std:runtime`, start with EOF on stdin and no external permissions.
 
 Each child process gets five seconds. During program execution the two streams must total at most 64 KiB, with capture limited to 64 KiB per stream. These limits stay the same when you increase `image_bytes`. Each image build captures up to the `image_bytes` limit on stdout (128 KiB by default) and up to 4 KiB on stderr.
 
