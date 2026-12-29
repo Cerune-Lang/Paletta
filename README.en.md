@@ -11,6 +11,8 @@ Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, laun
 
 [Compare Native and WAT exports](docs/exports.en.md) to spot changes in parameter order, types, results and declaration locations in two reports generated from the same source.
 
+[Compare constant evaluation counts](docs/constant-evaluations.en.md) to find the first constant whose initializer took different numbers of instructions in the saved IR and VM reports.
+
 ## Prepare a trusted compiler
 
 Extract the Windows x64 or Linux x64 `cerune-kit` from [Cerune v0.12.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.12.0) and put the directory containing `cerune` on PATH.
@@ -23,7 +25,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and five libraries for other applications ([`json`](docs/json.en.md), [`exports`](docs/exports.en.md), `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) exercises each example on four routes without child process permissions.
+The [manifest](Cerune.toml) registers `configure` for setup, `paletta` for verification and libraries for other applications ([`json`](docs/json.en.md), [`exports`](docs/exports.en.md), [`constant-evaluations`](docs/constant-evaluations.en.md), `cisa`, `plan`, `verify`, `evidence`). The [test plan](Cerune.test.toml) exercises each example on four routes without child process permissions.
 
 The [JSON guide](docs/json.en.md) shows how to convert settings into typed values and read long arrays one item at a time.
 
