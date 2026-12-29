@@ -107,6 +107,38 @@ jobs:
           }
           Assert-PlanError vm $bad invalid-plan target/process.json
           $worker = @('--process-config','target/process.json')
+          $result = & $ce project run paletta @common --route vm @worker --file-root examples/numeric -- verify plan.json numeric
+          if ($LASTEXITCODE -or !($result | ConvertFrom-Json).passed) { throw "numeric verification: $result" }
+          # Check the import rules with list, so the pinned kit need not compile std:num::format.
+          function Assert-NumericImports([string]$source, $setting, [switch]$Accept, [switch]$Images) {
+            $file = "$bad/program.ceru"
+            [IO.File]::WriteAllText($file, $source)
+            $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+            $row = @{ source='program.ceru'; stdout="1`n"; sha256=$sha }
+            if ($PSBoundParameters.ContainsKey('setting')) { $row.numeric_imports = $setting }
+            if ($Images) { $row.images = $true }
+            $json = @{ schema='paletta-plan-v1'; cases=@{ numeric=$row } } | ConvertTo-Json -Depth 4
+            [IO.File]::WriteAllText("$bad/plan.json", $json)
+            $listed = & $ce project run paletta @common --route vm @worker --file-root $bad -- list plan.json
+            $expected = if ($Accept) { '["numeric"]' } else { '{"passed":false,"error":"invalid-plan"}' }
+            if ($LASTEXITCODE -or ($listed -join "`n") -cne $expected) { throw "$json for $source returned $listed" }
+          }
+          $num = 'import "std:num" as num;'
+          $fmt = 'import "std:num::format" as fmt;'
+          Assert-NumericImports "$num`n$fmt`nprint(1);" $true -Accept
+          Assert-NumericImports "$fmt`r`n$num`r`nprint(1);" $true -Accept
+          Assert-NumericImports 'print(1);' $false -Images -Accept
+          Assert-NumericImports 'print(1);' $true -Images
+          Assert-NumericImports "$num`nprint(1);" $true -Images
+          foreach ($value in @($null, 0, 'true', @{})) { Assert-NumericImports 'print(1);' $value }
+          Assert-NumericImports "$num`nprint(1);"
+          Assert-NumericImports "$num`nprint(1);" $false
+          foreach ($extra in 'import "local.ceru" as local;', 'import "std:string" as text;', $num, $fmt) {
+            Assert-NumericImports "$num`n$fmt`n$extra`nprint(1);" $true
+          }
+          Assert-NumericImports 'import "std:num" as other;' $true
+          Assert-NumericImports "$num $fmt`nprint(1);" $true
+          Assert-NumericImports "print(1);`n$num" $true
           foreach ($route in 'hir','mir','ssa','vm') {
             $out = & $ce project run check-replay @common --route $route @worker --file-root examples
             if ($LASTEXITCODE -or $out -ne 'ok') { throw "$route comparison" }

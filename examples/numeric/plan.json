@@ -1,0 +1,11 @@
+{
+  "schema": "paletta-plan-v1",
+  "cases": {
+    "numeric": {
+      "source": "program.ceru",
+      "numeric_imports": true,
+      "sha256": "d64ae8d048cb7a589778a5350b0d24a970182dc139ee096eca819bd02b02eb7c",
+      "stdout": "3\n0\ninvalid\ntoo many\n"
+    }
+  }
+}
