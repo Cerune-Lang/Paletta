@@ -1,0 +1,16 @@
+// Read expected and actual stdout as one JSON string per line.
+import "../lib/evidence.ceru" as evidence;
+import "../lib/json.ceru" as j;
+import "std:io" as io;
+
+const MAX_BYTES: i64 = 16384;
+
+fn main() -> void {
+    io::ReadLine::Line { text: first } = io::read_line(MAX_BYTES) else { print("missing-expected"); return; };
+    io::ReadLine::Line { text: second } = io::read_line(MAX_BYTES) else { print("missing-actual"); return; };
+    io::ReadLine::End {} = io::read_line(MAX_BYTES) else { print("extra-input"); return; };
+
+    j::Value::Text { text: expected } = j::read(first, MAX_BYTES) else { print("invalid-expected"); return; };
+    j::Value::Text { text: actual } = j::read(second, MAX_BYTES) else { print("invalid-actual"); return; };
+    print(evidence::compare_output(expected, actual));
+}

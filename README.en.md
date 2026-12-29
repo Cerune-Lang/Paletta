@@ -100,6 +100,26 @@ A `mismatch` means the result differs from the plan. Only rows with different st
 
 `offset` counts UTF-8 bytes from zero to the first difference. Here the three bytes of 海 match and the newline differs. If one output ends first, the offset equals the shorter length. A value of `true` for `line_endings_only` means the entire outputs match after converting CRLF to LF on both sides. Paletta judges the original bytes, so check the line endings in the plan and the program. The record adds only the expected length, offset and verdict.
 
+### Find the first differing line in saved output
+
+[compare-output](src/compare_output.ceru) compares saved text without rerunning the original program. Send two JSON strings on separate lines of stdin, expected output first and actual output second. These shell and PowerShell examples both compare LF and CRLF after 海.
+
+```sh
+printf '%s\n' '"海\n"' '"海\r\n"' | cerune project run compare-output --manifest Cerune.toml --allow-read . --route vm
+```
+
+```powershell
+'"\u6d77\n"', '"\u6d77\r\n"' | cerune project run compare-output --manifest Cerune.toml --allow-read . --route vm
+```
+
+```text
+Different{offset: 3, line: 1, byte_in_line: 4, expected_bytes: 4, actual_bytes: 5, line_endings_only: true}
+```
+
+`offset` starts at 0. Both `line` and `byte_in_line` start at 1, and LF starts the next line. The three UTF-8 bytes of 海 match, so the first difference is byte 4 of line 1. Use `"海\n"` for both inputs to get `Matched{bytes: 4}`. The v2 JSON record format and `replay` stay unchanged.
+
+Each input line allows 16,384 bytes including its line ending. Longer lines trigger Cerune’s `limit-exceeded` input error. Missing lines produce `missing-expected` or `missing-actual`, invalid JSON strings produce `invalid-expected` or `invalid-actual`, and an extra line produces `extra-input`. The result shows only the verdict and numbers. Use local test data suitable for sharing.
+
 ### Replay the same record with a saved copy of Paletta
 
 Use `examples/array.record.json` created by running `verify` above with Cerune v0.12.0. Keep the compiler registered in `target/process.json` unchanged. For the two commands below, use [Cerune development build 616d271e](https://github.com/Cerune-Lang/Cerune/blob/616d271e6adab632412e37d788bf3c993a7f9e1f/docs/design/owned-routes.en.md#run-a-child-process-from-a-saved-application). The same six routes still check the array example. Here you save and run Paletta itself as IR.

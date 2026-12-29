@@ -27,14 +27,56 @@ fn same_lines(expected: string, actual: string) -> bool {
     return i == byte_len(expected) && k == byte_len(actual);
 }
 
-// Keep the offset in the original UTF-8 bytes, even inside a multibyte character.
-pub fn stdout_diff(expected: string, actual: string) -> string {
-    if expected == actual { return ""; }
-    mut offset: i64 = 0;
-    while offset < byte_len(expected) && offset < byte_len(actual) && expected[offset] == actual[offset] {
-        offset = offset + 1;
+pub enum Output {
+    Matched { bytes: i64 },
+    Different {
+        offset: i64,
+        line: i64,
+        byte_in_line: i64,
+        expected_bytes: i64,
+        actual_bytes: i64,
+        line_endings_only: bool
     }
-    return j::join(array_copy([",\"stdout_diff\":{\"expected_bytes\":", j::decimal(byte_len(expected)), ",\"offset\":", j::decimal(offset), ",\"line_endings_only\":", j::boolean(same_lines(expected, actual)), "}"]));
+}
+
+// Scan the common prefix as bytes. The mismatch can be inside a UTF-8 character.
+pub fn compare_output(expected: string, actual: string) -> Output {
+    if expected == actual {
+        return Output::Matched { bytes: byte_len(expected) };
+    }
+    mut offset: i64 = 0;
+    mut line: i64 = 1;
+    mut start: i64 = 0;
+    while offset < byte_len(expected) && offset < byte_len(actual) {
+        b: = expected[offset];
+        if b != actual[offset] { break; }
+        offset = offset + 1;
+        if b == 10u8 {
+            line = line + 1;
+            start = offset;
+        }
+    }
+    return Output::Different {
+        offset: offset,
+        line: line,
+        byte_in_line: offset - start + 1,
+        expected_bytes: byte_len(expected),
+        actual_bytes: byte_len(actual),
+        line_endings_only: same_lines(expected, actual)
+    };
+}
+
+// Keep the v2 evidence fields and their order for byte-exact replay.
+pub fn stdout_diff(expected: string, actual: string) -> string {
+    Output::Different {
+        offset: offset,
+        line: _,
+        byte_in_line: _,
+        expected_bytes: size,
+        actual_bytes: _,
+        line_endings_only: endings
+    } = compare_output(expected, actual) else { return ""; };
+    return j::join(array_copy([",\"stdout_diff\":{\"expected_bytes\":", j::decimal(size), ",\"offset\":", j::decimal(offset), ",\"line_endings_only\":", j::boolean(endings), "}"]));
 }
 
 pub fn outcome(exit: i64, matched: bool, same: bool, stop: string) -> string {

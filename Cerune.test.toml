@@ -147,6 +147,114 @@ routes = ["hir", "mir", "ssa", "vm"]
 termination = "normal"
 stdout = "ok\n"
 
+[tests.output-matched]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+"\u6d77\u0000\n"
+"海\u0000\u000a"
+'''
+[tests.output-matched.expect]
+termination = "normal"
+stdout = "Matched{bytes: 5}\n"
+
+[tests.output-empty]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = "\"\"\n\"\""
+[tests.output-empty.expect]
+termination = "normal"
+stdout = "Matched{bytes: 0}\n"
+
+[tests.output-utf8]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+"A\n\n\u0000海\n"
+"A\n\n\u0000流\n"
+'''
+[tests.output-utf8.expect]
+termination = "normal"
+stdout = '''
+Different{offset: 6, line: 3, byte_in_line: 4, expected_bytes: 8, actual_bytes: 8, line_endings_only: false}
+'''
+
+[tests.output-endings]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+"海\n山\r\n"
+"海\n山\n"
+'''
+[tests.output-endings.expect]
+termination = "normal"
+stdout = '''
+Different{offset: 7, line: 2, byte_in_line: 4, expected_bytes: 9, actual_bytes: 8, line_endings_only: true}
+'''
+
+[tests.output-short]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+"ok\n\nprivate"
+"ok\n\n"
+'''
+[tests.output-short.expect]
+termination = "normal"
+stdout = '''
+Different{offset: 4, line: 3, byte_in_line: 1, expected_bytes: 11, actual_bytes: 4, line_endings_only: false}
+'''
+
+[tests.output-missing-expected]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = ""
+[tests.output-missing-expected.expect]
+termination = "normal"
+stdout = "missing-expected\n"
+
+[tests.output-missing-actual]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '"private-expected"'
+[tests.output-missing-actual.expect]
+termination = "normal"
+stdout = "missing-actual\n"
+
+[tests.output-invalid-expected]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+{"text":"private-expected"}
+"private-actual"
+'''
+[tests.output-invalid-expected.expect]
+termination = "normal"
+stdout = "invalid-expected\n"
+
+[tests.output-invalid-actual]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+"private-expected"
+"private-actual\q"
+'''
+[tests.output-invalid-actual.expect]
+termination = "normal"
+stdout = "invalid-actual\n"
+
+[tests.output-extra-input]
+target = "compare-output"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+"private-expected"
+"private-actual"
+"private-extra"
+'''
+[tests.output-extra-input.expect]
+termination = "normal"
+stdout = "extra-input\n"
+
 [tests.cisa]
 target = "trace-cisa"
 routes = ["hir", "mir", "ssa", "vm"]
