@@ -6,8 +6,8 @@
 
 | 検証計画の指定 | 実行する経路 | 作例 |
 | --- | --- | --- |
-| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru) |
-| `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru)、[行のコピー](examples/matrix.ceru) |
+| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru)、[パケットの残りバイト数](examples/numeric/program.ceru) |
+| `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru)、[行のコピー](examples/matrix.ceru)、[受信記録（開発版）](examples/receipt/program.ceru) |
 
 [Native と WAT の公開関数を比較する](docs/exports.ja.md)例では、同じソースから生成した公開一覧を読み、引数の順序や型、戻り値、宣言位置の違いを調べます。
 
@@ -72,7 +72,7 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 [[1, 2, 3]]
 ```
 
-[計画](examples/plan.json) で `"images": true` を選ぶと、ソースの上限は16 KiBです。Paletta は登録済みのコンパイラで IR と VM 命令を生成し、各回の成功を確認してから標準入力で同じコンパイラに渡します。ソース全文を含む保存データは最大128 KiBで、再現時に作り直します。生成に失敗するとその経路の `stage` は `build`、全体の `agreement` は `null` になります。記録には判定に必要な数値と理由だけを残します。
+[計画](examples/plan.json) で `"images": true` を選ぶと、ソースの上限は 16 KiB です。Paletta は登録したコンパイラでソース付きの IR と VM を作り、標準入力で同じコンパイラに渡して実行します。[IR と VM の上限](#保存する-ir-と-vm-の上限を選ぶ)はそれぞれ既定で 128 KiB です。再現時には両方を作り直します。生成に失敗するとその経路の `stage` は `build`、全体の `agreement` は `null` になります。記録には判定に必要な数値と理由だけを残します。
 
 [stop.ceru](examples/stop.ceru) は「海」と改行の4バイトを出力し、5 / n でゼロ除算を起こします。4経路ともその式で停止し、先行出力、理由、NodeId を含む診断が一致すると合格です。[sum](examples/sum.ceru) の期待値は16と改行です。
 
@@ -83,6 +83,48 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 | stop | 一致した診断の理由、NodeId、元の UTF-8 の開始位置と末尾の次の位置。 |
 
 記録名を省くと標準出力だけで確認できます。記録は新規作成で、再現には同じ計画とソース、コンパイラが必要です。v2 は各 SHA-256、判定、出力量、停止位置を記録します。本文や実行パスは手元に残し、共有前にハッシュも確認してください。旧 Python 版の記録を使う場合は[当時の版](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375)を使います。
+
+### 数値の標準モジュールを使う
+
+Cerune v0.12.0 で、8 バイトのパケットがあと何バイトでそろうかを調べます。[検証計画](examples/numeric/plan.json)では、`cases` の中の `numeric` に `"numeric_imports": true` を指定し、配布版で 4 経路を試せるように `images` を省いています。
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/numeric --process-config target/process.json -- verify plan.json numeric
+```
+
+[作例](examples/numeric/program.ceru)は `num::parse_u64` で受信済みのバイト数を読みます。`"005"` なら残りは `3`、`"8"` なら `0` です。数字以外を含む `"5x"` では `invalid`、8 を超える `"9"` では `too many` を出力します。4 経路でこの 4 行が計画と一致すると、結果の `passed` が `true` になります。
+
+`numeric_imports` が `true` のときは、ソースの先頭に次の宣言をそれぞれ 1 回まで、どちらの順でも書けます。別名と空白は表のとおりにし、1 行に 1 つずつ、改行には LF または CRLF を使います。
+
+| 宣言 | 用途 |
+| --- | --- |
+| `import "std:num" as num;` | Cerune v0.12.0 で文字列から整数を読む |
+| `import "std:num::format" as fmt;` | [Cerune #753](https://github.com/Cerune-Lang/Cerune/pull/753) を含む開発版で整数を文字列にする。`fmt::hex_u64(255u64)` は `"ff"` を返す |
+
+宣言の後に `import` という綴りがあると、コメントや文字列の中でも `invalid-plan` になります。`numeric_imports` を省略するか `false` にすると、ソースの先頭から同じ検査を行います。
+
+`target/process.json` に登録した Cerune が標準入力から `import` を含むソースを IR と VM に保存できる場合は、`numeric` に `"images": true` を追加すると 6 経路で同じ 4 行を照合できます。v0.12.0 で追加すると `saved-ir` が `build-failed` になります。先の 4 経路が一致しても、全体の `passed` は `false`、`agreement` は `null` です。
+
+### 保存する IR と VM の上限を選ぶ
+
+`image_bytes` を指定できるのは `"images": true` のケースだけです。値は 1 から 1048576 までの整数で、省略時は 131072 バイトです。ソースを含む IR と VM に同じ上限がかかるので、大きい方が収まる値を選びます。
+
+[受信記録の例](examples/receipt/program.ceru)は `const fn` で残りのバイト数を求め、`std:num::format` でパケット番号を 16 進数にします。[Cerune #752](https://github.com/Cerune-Lang/Cerune/pull/752) と [#753](https://github.com/Cerune-Lang/Cerune/pull/753) を含む開発版で試したところ、IR は 524,916 バイト、VM は 553,313 バイトでした。[計画](examples/receipt/plan.json)の `receipt` には `"image_bytes": 600000` を指定しています。既定より大きな値を使うときは、実行者も `configure` の `--image-bytes` でその容量を確保します。引数の範囲と既定値は計画と同じです。
+
+1. 新しいフォルダ `target/receipt` を作ります。上の `configure` コマンドで `--file-root target/receipt` を指定し、登録するコンパイラには開発版の絶対パスを使います。引数の最後に `--image-bytes 600000` を追加します。Linux では監督プログラムのパスの後です。
+2. 作成した `target/receipt/process.json` を次のコマンドで選びます。
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/receipt --process-config target/receipt/process.json -- verify plan.json receipt
+```
+
+次の 3 行が作例の期待出力です。最後の `true` は実行時の判定が定数と一致したことを表します。`verify` は 6 経路の照合結果を JSON で返します。
+
+```text
+packet=0x1af0 received=5 missing=3
+packet=0x1af0 received=8 missing=0
+true
+```
 
 ### 失敗した経路を調べる
 
@@ -178,6 +220,10 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 3. `[run.paletta]` の `file-read` に追加した入力・再現用の記録名、`file-create` に新規の記録名を登録し、変更後の許可を確認します。
 4. [Luve](https://github.com/Cerune-Lang/Luve) でも同じ計画を指定し、paletta_verify から名前で試せます。
 
-[実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。接続の許可は空で、プログラムの標準入力は EOF です。初版はコメントを含めて import のある作例を拒否します。各回の上限は5秒、出力は標準出力と標準エラーの合計64 KiBで判定します。プログラムの実行時は各64 KiBまで取得します。保存データの生成時だけ標準出力128 KiB、標準エラー4 KiBを確保します。以前の設定をお使いの場合は、空のディレクトリで configure を実行して process.json を作り直してください。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を512 MiBに制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
+[実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。数値の標準モジュールを使う場合も、作例に与える接続の許可は空で、標準入力は EOF です。
+
+各回の上限は 5 秒です。プログラムの実行中は標準出力と標準エラーを各 64 KiB まで取得し、合計 64 KiB 以内なら出力量の検査を通ります。これらの上限は `image_bytes` を増やしても同じです。IR と VM の生成時は、1 回ごとに標準出力を `image_bytes` の値（既定は 128 KiB）まで、標準エラーを 4 KiB まで取得します。
+
+以前の設定をお使いの場合は、空のディレクトリで `configure` を実行して `process.json` を作り直してください。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を 512 MiB に制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
 
 [CI の手順](.github/workflows/check.yml)で [JSON](tests/json.ceru)、[4経路・6経路と再現](tests/verify.ceru)、[誤答・停止理由・上限](tests/rejections.ceru) を試せます。

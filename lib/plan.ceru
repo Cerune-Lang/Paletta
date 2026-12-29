@@ -6,6 +6,9 @@ import "std:string" as str;
 import "std:process" as p;
 import "std:process::run" as child;
 
+pub const DEFAULT_IMAGE_BYTES: u64 = 131072;
+pub const MAX_IMAGE_BYTES: u64 = 1048576;
+
 pub type Case {
     name: string,
     source: string,
@@ -15,6 +18,7 @@ pub type Case {
     start: i64,
     end: i64,
     images: bool,
+    image_bytes: u64 = DEFAULT_IMAGE_BYTES,
 }
 
 pub type Plan {
@@ -108,6 +112,33 @@ fn index(text: string, term: string) -> i64 {
     }
 }
 
+// Match whole declarations at the start of the exact bytes passed to the compiler.
+// After those lines the original conservative check still applies, even to comments.
+fn after_line(source: string, declaration: string) -> i64 {
+    if !str::starts_with(source, declaration) { return 0; }
+    mut n: = byte_len(declaration);
+    if n == byte_len(source) { return n; }
+    if source[n] == 13u8 { n = n + 1; }
+    if n < byte_len(source) && source[n] == 10u8 { return n + 1; }
+    return 0;
+}
+
+fn imports_allowed(source: string, numeric: bool) -> bool {
+    if !numeric { return index(source, "import") < 0; }
+    parse: = "import \"std:num\" as num;";
+    format: = "import \"std:num::format\" as fmt;";
+    mut offset: = after_line(source, parse);
+    mut next: = format;
+    if offset == 0 {
+        offset = after_line(source, format);
+        next = parse;
+    }
+    if offset == 0 { return index(source, "import") < 0; }
+    rest: = json::part(source, offset, byte_len(source));
+    start: = after_line(rest, next);
+    return index(json::part(rest, start, byte_len(rest)), "import") < 0;
+}
+
 fn position(source: string, expression: string) -> i64 {
     if expression == "" {
         return -1;
@@ -183,12 +214,29 @@ pub fn load_checked(filename: string) -> Load {
             },
             opt::Option::<bool>::None {} => {},
         }
+        mut numeric: bool = false;
+        if json::raw(spec, "numeric_imports") != "" {
+            json::Value::Boolean { value: allowed } = json::member(spec, "numeric_imports") else {
+                return Load::Invalid {};
+            };
+            numeric = allowed;
+            fields = fields + 1;
+        }
+        mut image_bytes: u64 = DEFAULT_IMAGE_BYTES;
+        if json::raw(spec, "image_bytes") != "" {
+            res::Result::<u64, json::ConversionError>::Ok { value: n } = json::as_u64(json::member(spec, "image_bytes")) else {
+                return Load::Invalid {};
+            };
+            if !images || n == 0 || n > MAX_IMAGE_BYTES { return Load::Invalid {}; }
+            image_bytes = n;
+            fields = fields + 1;
+        }
         stop: = json::raw(spec, "stop");
         mut code: string = "";
         mut start: i64 = 0;
         mut end: i64 = 0;
         source: = fs::read_text(file, 65536);
-        if (images && byte_len(source) > 16384) || index(source, "import") >= 0 {
+        if (images && byte_len(source) > 16384) || !imports_allowed(source, numeric) {
             return Load::Invalid {};
         }
         actual: = digest("--stdin", source);
@@ -212,7 +260,7 @@ pub fn load_checked(filename: string) -> Load {
             }
             end = start + byte_len(term);
         }
-        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: stdout, reason: code, start: start, end: end, images: images });
+        cases = array_append(cases, Case { name: name, source: source, sha: sha, output: stdout, reason: code, start: start, end: end, images: images, image_bytes: image_bytes });
     }
     return Load::Ready { book: Plan { compiler: id, hash: hash, cases: cases } };
 }

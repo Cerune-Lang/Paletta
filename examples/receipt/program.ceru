@@ -1,0 +1,35 @@
+import "std:num::format" as fmt;
+
+enum PacketStatus { Need { bytes: i64 }, Complete }
+const PACKET_BYTES: i64 = 8;
+
+const fn packet_status(received: i64) -> PacketStatus {
+    if received < PACKET_BYTES {
+        return PacketStatus::Need { bytes: PACKET_BYTES - received };
+    }
+    return PacketStatus::Complete {};
+}
+
+const fn missing_bytes(status: PacketStatus) -> i64 {
+    return match status {
+        PacketStatus::Need { bytes: count } => count,
+        PacketStatus::Complete {} => 0,
+    };
+}
+
+const PARTIAL: PacketStatus = packet_status(5);
+const COMPLETE: PacketStatus = packet_status(8);
+const REMAINING: [i64; 2] = [missing_bytes(PARTIAL), missing_bytes(COMPLETE)];
+
+fn receipt(id: u64, received: i64, missing: i64) -> string {
+    packet: string = concat("packet=0x", fmt::hex_u64(id));
+    total: string = concat(" received=", fmt::decimal_u64(u64(received)));
+    rest: string = concat(" missing=", fmt::decimal_i64(missing));
+    return concat(concat(packet, total), rest);
+}
+
+mut received: i64 = 5;
+print(receipt(6896, received, REMAINING[0]));
+received = received + REMAINING[0];
+print(receipt(6896, received, REMAINING[1]));
+print(packet_status(received) == COMPLETE);

@@ -1,0 +1,18 @@
+import "std:num" as num;
+
+const PACKET_BYTES: u64 = 8;
+
+fn main() -> void {
+    received: [string; 4] = ["005", "8", "5x", "9"];
+    for (field: string in received) {
+        num::ParseU64::Value { value: bytes } = num::parse_u64(field) else {
+            print("invalid");
+            continue;
+        };
+        if bytes > PACKET_BYTES {
+            print("too many");
+            continue;
+        }
+        print(PACKET_BYTES - bytes);
+    }
+}

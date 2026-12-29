@@ -1,0 +1,13 @@
+{
+  "schema": "paletta-plan-v1",
+  "cases": {
+    "receipt": {
+      "source": "program.ceru",
+      "numeric_imports": true,
+      "images": true,
+      "image_bytes": 600000,
+      "sha256": "d1b15aa5a94ece05c6d530ca0bc7764c98f635c1ac54ed4870ba5efba4fe79dc",
+      "stdout": "packet=0x1af0 received=5 missing=3\npacket=0x1af0 received=8 missing=0\ntrue\n"
+    }
+  }
+}
