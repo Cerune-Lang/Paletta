@@ -6,7 +6,7 @@ Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, laun
 
 | Case setting | Routes | Examples |
 | --- | --- | --- |
-| Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru), [bytes remaining in a packet](examples/numeric/program.ceru) |
+| Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru), [bytes remaining in a packet](examples/numeric/program.ceru), [callback selection](examples/callbacks/program.ceru) |
 | `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru), [row copy](examples/matrix.ceru), [packet receipt (development build)](examples/receipt/program.ceru) |
 
 [Compare Native and WAT exports](docs/exports.en.md) to spot changes in parameter order, types, results and declaration locations in two reports generated from the same source.
@@ -75,6 +75,15 @@ The [matrix example](examples/matrix.ceru) copies a seating chart and changes th
 Setting `"images": true` in the [plan](examples/plan.json) limits the source to 16 KiB. Paletta asks the registered compiler to build each image, checks the result and pipes the bytes to the same compiler. Each image includes the source, has a [default limit of 128 KiB](#choose-the-ir-and-vm-image-size-limit) and is rebuilt on replay. If a build fails, the row reports `"stage":"build"` and the record has `"agreement":null`. The image and compiler messages stay out of the record.
 
 [stop.ceru](examples/stop.ceru) prints 海 and a newline (four bytes), then divides by zero at 5 / n. Each route must stop there with that output and the same diagnostic including NodeId. [sum](examples/sum.ceru) expects 16 and a newline.
+
+In the [callback example](examples/callbacks/program.ceru), both the hourly and daily calculations print `total` before dividing by zero. The two cases in the [plan](examples/callbacks/plan.json) run the same program and differ only in where they expect it to stop.
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/callbacks --process-config target/process.json -- verify plan.json selected
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/callbacks --process-config target/process.json -- verify plan.json other-site
+```
+
+The program chooses the hourly calculation. Every route stops at `total / hours`, so both cases report `agreement` as true. The `selected` case passes. The `other-site` case expects `total / days` and reports `passed` as false. Cerune v0.12.0 checks four routes. With a development build that includes [Cerune #754](https://github.com/Cerune-Lang/Cerune/pull/754), add `"images": true` to both cases in a copy of the plan to check saved IR and VM too.
 
 | JSON field | Meaning |
 | --- | --- |

@@ -109,6 +109,31 @@ jobs:
           $worker = @('--process-config','target/process.json')
           $result = & $ce project run paletta @common --route vm @worker --file-root examples/numeric -- verify plan.json numeric
           if ($LASTEXITCODE -or !($result | ConvertFrom-Json).passed) { throw "numeric verification: $result" }
+          # Both callbacks divide by zero. Only the selected expression matches the reported byte range.
+          $callbacks = (Get-Content -Raw examples/callbacks/plan.json | ConvertFrom-Json).cases
+          $sourceBytes = [IO.File]::ReadAllBytes((Resolve-Path examples/callbacks/program.ceru).Path)
+          foreach ($case in 'selected','other-site') {
+            $selected = $case -ceq 'selected'
+            $status = if ($selected) { 'matched' } else { 'mismatch' }
+            $site = if ($selected) { 'total / hours' } else { 'total / days' }
+            $record = & $ce project run paletta @common --route vm @worker --file-root examples/callbacks -- verify plan.json $case
+            $evidence = $record | ConvertFrom-Json
+            if ($LASTEXITCODE -or $evidence.case -cne $case -or $evidence.agreement -ne $true -or $evidence.passed -ne $selected -or
+                ($evidence.routes.route -join ',') -cne 'hir,mir,ssa,vm' -or $evidence.source_sha256 -cne $callbacks.selected.sha256 -or
+                $callbacks.$case.stdout -cne "total`n" -or $callbacks.$case.stop.code -cne 'division-by-zero' -or $callbacks.$case.stop.expression -cne $site) {
+              throw "callback case $case"
+            }
+            foreach ($row in $evidence.routes) {
+              if ($row.exit -ne 1 -or $row.status -cne $status -or $row.stdout_matches -ne $true -or $row.stdout_bytes -ne 6) {
+                throw "callback $case $($row.route) output or exit"
+              }
+              if ($selected) {
+                $actual = [Text.Encoding]::UTF8.GetString($sourceBytes, $row.stop.start, ($row.stop.end - $row.stop.start))
+                if ($row.stop.code -cne 'division-by-zero' -or $actual -cne $site -or
+                    $null -eq $row.stop.node -or $row.stop.node -ne $evidence.routes[0].stop.node) { throw "callback $($row.route) stop" }
+              } elseif ($null -ne $row.stop) { throw "callback $($row.route) matched the other site" }
+            }
+          }
           # Check the import rules with list, so the pinned kit need not compile std:num::format.
           function Assert-PlanCase([string]$source, $NumericImports, [switch]$Accept, [switch]$Images, $ImageBytes) {
             $file = "$bad/program.ceru"

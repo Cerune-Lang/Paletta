@@ -6,7 +6,7 @@
 
 | 検証計画の指定 | 実行する経路 | 作例 |
 | --- | --- | --- |
-| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru)、[パケットの残りバイト数](examples/numeric/program.ceru) |
+| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru)、[パケットの残りバイト数](examples/numeric/program.ceru)、[関数の選択](examples/callbacks/program.ceru) |
 | `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru)、[行のコピー](examples/matrix.ceru)、[受信記録（開発版）](examples/receipt/program.ceru) |
 
 [Native と WAT の公開関数を比較する](docs/exports.ja.md)例では、同じソースから生成した公開一覧を読み、引数の順序や型、戻り値、宣言位置の違いを調べます。
@@ -75,6 +75,15 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 [計画](examples/plan.json) で `"images": true` を選ぶと、ソースの上限は 16 KiB です。Paletta は登録したコンパイラでソース付きの IR と VM を作り、標準入力で同じコンパイラに渡して実行します。[IR と VM の上限](#保存する-ir-と-vm-の上限を選ぶ)はそれぞれ既定で 128 KiB です。再現時には両方を作り直します。生成に失敗するとその経路の `stage` は `build`、全体の `agreement` は `null` になります。記録には判定に必要な数値と理由だけを残します。
 
 [stop.ceru](examples/stop.ceru) は「海」と改行の4バイトを出力し、5 / n でゼロ除算を起こします。4経路ともその式で停止し、先行出力、理由、NodeId を含む診断が一致すると合格です。[sum](examples/sum.ceru) の期待値は16と改行です。
+
+[関数を選ぶ例](examples/callbacks/program.ceru)では、時間あたりと日あたりの計算が、どちらも `total` を表示してゼロ除算で止まります。[計画](examples/callbacks/plan.json)の 2 件は、同じプログラムに対して停止を期待する式だけを変えています。
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/callbacks --process-config target/process.json -- verify plan.json selected
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/callbacks --process-config target/process.json -- verify plan.json other-site
+```
+
+実際に選ばれるのは時間あたりの計算です。全経路が `total / hours` で止まるため、両方とも `agreement` は true です。`selected` は合格し、`total / days` を期待した `other-site` は `passed` が false になります。配布版 v0.12.0 は 4 経路で確認できます。[Cerune #754](https://github.com/Cerune-Lang/Cerune/pull/754) を含む開発版では、計画のコピーで両方のケースに `"images": true` を追加すると保存した IR・VM も照合できます。
 
 | JSON の値 | 意味 |
 | --- | --- |

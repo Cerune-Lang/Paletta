@@ -1,0 +1,23 @@
+{
+  "schema": "paletta-plan-v1",
+  "cases": {
+    "selected": {
+      "source": "program.ceru",
+      "sha256": "d886c4c0fea4c90e30f052e8cdd94b1e63b7e4ee88134602ebce5aee8ed2b9f4",
+      "stdout": "total\n",
+      "stop": {
+        "code": "division-by-zero",
+        "expression": "total / hours"
+      }
+    },
+    "other-site": {
+      "source": "program.ceru",
+      "sha256": "d886c4c0fea4c90e30f052e8cdd94b1e63b7e4ee88134602ebce5aee8ed2b9f4",
+      "stdout": "total\n",
+      "stop": {
+        "code": "division-by-zero",
+        "expression": "total / days"
+      }
+    }
+  }
+}
