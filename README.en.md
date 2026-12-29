@@ -226,4 +226,17 @@ Each child process gets five seconds. During program execution the two streams m
 
 If you have an older `process.json`, run `configure` in an empty directory to create a new one. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
 
+### Reading a timeout
+
+A route with `status` set to `timeout` includes `progress` from the [child process report](lib/verify.ceru). A `stage` of `build` identifies an IR or VM image build. Otherwise the route was running the program. For example, if the deadline expires while waiting for the compiler to finish after sending [this 15-byte source](tests/data/timeout.ceru), `phase` is `wait` and both `stdin_requested` and `stdin_accepted` are 15.
+
+| Field | How to read it |
+| --- | --- |
+| `started` and `phase` | Startup is `yes`, `no` or `unknown`. The phase identifies validation (`validate`), resource reservation (`reserve`), launch (`start`), transfer (`stdin`, `stdout`, `stderr`), input closure (`close-stdin`), waiting for exit (`wait`) or cleanup (`cleanup`). |
+| `progress_known` | When false, the accepted and read byte counts are confirmed lower bounds. Acceptance measures bytes written to the pipe. Check the child's output for evidence of how much it processed. |
+| `stdout_read` and `stderr_read` | Bytes read from each stream. The execution row's `stdout_bytes` counts retained stdout bytes. |
+| `cleanup` and `cleanup_reported` | The runtime's assessment including deadlines and the underlying host's report, respectively. Status can be `absent` (no report), `complete` or `incomplete` with details such as whether the child was reaped and handles closed. |
+
+Results for earlier routes stay in the record. Only phase names, counts and status fields enter `progress`, keeping input, output, arguments and executable paths private. Choose `verify` to try again. As before, `replay` accepts successful records.
+
 Follow [the workflow](.github/workflows/check.yml) to exercise [JSON](tests/json.ceru), [four- and six-route comparison and replay](tests/verify.ceru) and [wrong results, stop sites and limits](tests/rejections.ceru).

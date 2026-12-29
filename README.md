@@ -226,4 +226,17 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 
 以前の設定をお使いの場合は、空のディレクトリで `configure` を実行して `process.json` を作り直してください。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を 512 MiB に制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
 
+### 時間切れが起きた箇所を読む
+
+`status` が `timeout` の行には、[子プロセスの報告](lib/verify.ceru)から取り出した `progress` が入ります。`stage` が `build` なら保存用の IR・VM を作っている途中で、それ以外はプログラムの実行中です。たとえば [15 バイトの入力](tests/data/timeout.ceru)をすべて渡した後、終了を待っている間に上限を迎えると、`phase` は `wait`、`stdin_requested` と `stdin_accepted` はともに 15 になります。
+
+| 項目 | 読み方 |
+| --- | --- |
+| `started` と `phase` | 起動は `yes`・`no`・`unknown` のいずれかです。工程は検査 `validate`、資源確保 `reserve`、起動 `start`、転送 `stdin`・`stdout`・`stderr`、入力終了 `close-stdin`、終了待ち `wait`、後処理 `cleanup` です。 |
+| `progress_known` | `false` のとき、入力の受理数と出力の読取り数は確認できた下限です。受理数はパイプへの書込み量で、子の処理がどこまで進んだかはその後の出力でも確認します。 |
+| `stdout_read` と `stderr_read` | 各出力から読んだバイト数です。実行結果の行にある `stdout_bytes` は、そのうち保持できた標準出力の長さです。 |
+| `cleanup` と `cleanup_reported` | 順に、期限を含む実行時の判定と接続先から届いた報告です。`absent` は報告なし、`complete` は後処理完了、`incomplete` は回収やハンドル解放などの確認が残った状態です。 |
+
+記録には先に完了した経路も残ります。`progress` は工程名、件数、状態だけを伝えるため、入力や出力の本文、コマンド引数、実行ファイルのパスは手元で管理できます。再試験は利用者が `verify` を選んで開始します。`replay` の対象は従来どおり成功した記録です。
+
 [CI の手順](.github/workflows/check.yml)で [JSON](tests/json.ceru)、[4経路・6経路と再現](tests/verify.ceru)、[誤答・停止理由・上限](tests/rejections.ceru) を試せます。
