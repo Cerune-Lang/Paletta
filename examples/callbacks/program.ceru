@@ -1,0 +1,18 @@
+fn per_day(total: i64) -> void {
+    days: i64 = 0;
+    print("total");
+    print(total / days);
+}
+
+fn choose(hourly: bool, hours: i64) -> fn(i64) -> void {
+    if hourly {
+        return fn [hours: i64](total: i64) -> void {
+            print("total");
+            print(total / hours);
+        };
+    }
+    return fn per_day;
+}
+
+report: = choose(true, 0);
+invoke(report, 120);
