@@ -47,6 +47,10 @@ entry = "tests/export_cases.ceru"
 kind = "test"
 entry = "tests/json.ceru"
 
+[targets.member-space]
+kind = "test"
+entry = "examples/member_space.ceru"
+
 [targets.evidence-test]
 kind = "test"
 entry = "tests/evidence.ceru"

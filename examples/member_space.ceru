@@ -1,0 +1,16 @@
+// Read each line independently and preserve the JSON spelling of the id.
+import "../lib/json.ceru" as j;
+import "std:io" as io;
+
+fn show(obj: j::Object) -> void {
+    print(j::raw(obj, "id"));
+    print(j::member(obj, "label"));
+}
+
+fn main() -> void {
+    while true {
+        io::ReadLine::Line { text: line } = io::read_line(256) else { return; };
+        obj: = j::object(line);
+        show(obj);
+    }
+}

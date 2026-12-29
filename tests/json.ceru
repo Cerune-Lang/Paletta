@@ -12,6 +12,27 @@ fn types() -> bool {
     return obj.names[0] == "stdout" && output == "" && !enabled && numeric_items(obj);
 }
 
+fn invalid_member(obj: j::Object) -> bool {
+    j::Value::Error { reason: code, offset: pos } = j::member(obj, "a") else { return false; };
+    return code == "invalid-object" && pos == 0 && j::raw(obj, "a") == "";
+}
+
+fn members() -> bool {
+    // Hand-built fields can contain duplicate names or an empty raw slot.
+    obj: = j::Object {
+        valid: true,
+        names: array_copy(["", "", "empty", "bad"]),
+        values: array_copy(["\"first\"", "null", "", "[1,]"])
+    };
+    j::Value::Text { text: first } = j::member(obj, "") else { return false; };
+    j::Value::Missing {} = j::member(obj, "empty") else { return false; };
+    j::Value::Error { reason: reason, offset: offset } = j::member(obj, "bad") else { return false; };
+    j::Value::Missing {} = j::member(j::object("{}"), "") else { return false; };
+    return first == "first" && j::raw(obj, "") == "\"first\"" && reason == "expected-value" && offset == 3
+        && invalid_member(j::Object { valid: false, names: array_copy(["a"]), values: array_copy(["0"]) })
+        && invalid_member(j::Object { valid: true, names: array_copy(["a"]), values: array_copy(["0", "1"]) });
+}
+
 fn numeric_items(obj: j::Object) -> bool {
     j::Value::Items { values: items } = j::member(obj, "a") else { return false; };
     if array_len(items) != 3 || items[0] != "1e-2" || items[2] != "-0" { return false; }
@@ -252,7 +273,7 @@ fn main() -> void {
     print(!j::valid("[1,]") && !j::valid("00") && !j::valid("{\"x\":0,\"\\u0078\":2}"));
     print(!j::valid("1e-") && !j::valid("\"\\ud800\"") && !j::valid("\"\\udc00\"") && !j::valid("\"\\uXY00\""));
     print(j::valid("-2.0001E+4") && !j::object("{\"a\":1} {}").valid);
-    print(types());
+    print(types() && members());
     print(positions());
     print(limits());
     print(array_limits());
