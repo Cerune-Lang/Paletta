@@ -11,6 +11,8 @@
 
 [Native と WAT の公開関数を比較する](docs/exports.ja.md)例では、同じソースから生成した公開一覧を読み、引数の順序や型、戻り値、宣言位置の違いを調べます。
 
+[保存した IR と VM で定数の評価命令数を比べる](docs/constant-evaluations.ja.md)例では、同じ定数の初期値を計算した命令数が違うときに、定数 ID と両方の命令数を表示します。
+
 ## 準備
 
 Windows x64 または Linux x64 用の [Cerune v0.12.0](https://github.com/Cerune-Lang/Cerune/releases/tag/v0.12.0) から `cerune-kit` を展開し、`cerune` のあるディレクトリを PATH に加えます。
@@ -23,7 +25,7 @@ cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read
 cerune project plan paletta --manifest Cerune.toml --route vm
 ```
 
-[登録一覧](Cerune.toml)には、設定を作る `configure`、検証する `paletta`、他のアプリから使える [`json`](docs/json.ja.md)・[`exports`](docs/exports.ja.md)・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml)では、子プロセスの起動権限を使わずに各例を4経路で確認できます。
+[登録一覧](Cerune.toml)には、設定を作る `configure`、検証する `paletta`、他のアプリから使える [`json`](docs/json.ja.md)・[`exports`](docs/exports.ja.md)・[`constant-evaluations`](docs/constant-evaluations.ja.md)・`cisa`・`plan`・`verify`・`evidence` があります。[テスト](Cerune.test.toml)では、子プロセスの起動権限を使わずに各例を4経路で確認できます。
 
 [JSON の使い方](docs/json.ja.md)では、設定を型に変換する例と、長い配列を1件ずつ読む例を試せます。
 

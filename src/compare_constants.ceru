@@ -1,0 +1,10 @@
+// Read IR and VM reports in order, one JSON object per line.
+import "../lib/constant_evaluations.ceru" as counts;
+import "std:io" as io;
+
+fn main() -> void {
+    io::ReadLine::Line { text: ir } = io::read_line(counts::MAX_BYTES) else { print("missing-ir"); return; };
+    io::ReadLine::Line { text: vm } = io::read_line(counts::MAX_BYTES) else { print("missing-vm"); return; };
+    io::ReadLine::End {} = io::read_line(counts::MAX_BYTES) else { print("extra-report"); return; };
+    print(counts::compare(ir, vm));
+}
