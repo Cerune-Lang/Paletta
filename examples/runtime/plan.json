@@ -1,0 +1,18 @@
+{
+  "schema": "paletta-plan-v1",
+  "cases": {
+    "recover": {
+      "source": "program.ceru",
+      "runtime_imports": true,
+      "sha256": "4ba162b94f92704ad71e6d6e95b7b0574390ca4856315f37c87586d631149421",
+      "stdout": "60\ndivision-by-zero\n40\n"
+    },
+    "recover-images": {
+      "source": "program.ceru",
+      "runtime_imports": true,
+      "sha256": "4ba162b94f92704ad71e6d6e95b7b0574390ca4856315f37c87586d631149421",
+      "stdout": "60\ndivision-by-zero\n40\n",
+      "images": true
+    }
+  }
+}

@@ -6,8 +6,8 @@
 
 | 検証計画の指定 | 実行する経路 | 作例 |
 | --- | --- | --- |
-| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru)、[パケットの残りバイト数](examples/numeric/program.ceru)、[関数の選択](examples/callbacks/program.ceru) |
-| `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru)、[行のコピー](examples/matrix.ceru)、[受信記録（開発版）](examples/receipt/program.ceru) |
+| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru)、[パケットの残りバイト数](examples/numeric/program.ceru)、[関数の選択](examples/callbacks/program.ceru)、[ゼロ除算からの回復](examples/runtime/program.ceru) |
+| `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru)、[行のコピー](examples/matrix.ceru)、[受信記録（開発版）](examples/receipt/program.ceru)、[回復後の再実行（開発版）](examples/runtime/plan.json) |
 
 [Native と WAT の公開関数を比較する](docs/exports.ja.md)例では、同じソースから生成した公開一覧を読み、引数の順序や型、戻り値、宣言位置の違いを調べます。
 
@@ -110,9 +110,23 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 | `import "std:num" as num;` | Cerune v0.12.0 で文字列から整数を読む |
 | `import "std:num::format" as fmt;` | [Cerune #753](https://github.com/Cerune-Lang/Cerune/pull/753) を含む開発版で整数を文字列にする。`fmt::hex_u64(255u64)` は `"ff"` を返す |
 
-宣言の後に `import` という綴りがあると、コメントや文字列の中でも `invalid-plan` になります。`numeric_imports` を省略するか `false` にすると、ソースの先頭から同じ検査を行います。
+宣言の後に `import` という綴りがあると、コメントや文字列の中でも `invalid-plan` になります。`numeric_imports` と `runtime_imports` の両方が省略または `false` の場合、ソースの先頭から同じ検査を行います。
 
 `target/process.json` に登録した Cerune が標準入力から `import` を含むソースを IR と VM に保存できる場合は、`numeric` に `"images": true` を追加すると 6 経路で同じ 4 行を照合できます。v0.12.0 で追加すると `saved-ir` が `build-failed` になります。先の 4 経路が一致しても、全体の `passed` は `false`、`agreement` は `null` です。
+
+### ゼロ除算の後も計算を続ける
+
+[時間あたりの値を求める例](examples/runtime/program.ceru)は、120 を 2、0、3 で順に割ります。`rt::attempt` でゼロ除算の理由を受け取るため、最後の計算まで進みます。[計画](examples/runtime/plan.json)の `stdout` には `60`、`division-by-zero`、`40` の 3 行を指定し、`stop` は省きます。各経路の実行記録は `exit` が `0`、`stop` が `null` になります。
+
+Cerune v0.12.0 では `recover` で 4 経路を照合できます。
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/runtime --process-config target/process.json -- verify plan.json recover
+```
+
+IR 71 と VM 64 に対応する開発版の Cerune を `compiler` に登録すると、`recover-images` で保存後の実行を含む 6 経路を照合できます。上のコマンドの末尾を `verify plan.json recover-images program.record.json` に替えると記録を作成できます。次に `replay plan.json recover-images program.record.json` で再現します。
+
+`"runtime_imports": true` のケースでは、先頭行に `import "std:runtime" as rt;` を 1 回だけ書けます。表記と空白はこの例に合わせ、改行は LF または CRLF にします。`numeric_imports` と `runtime_imports` を両方 `true` にした場合や、後続の行に `import` がある場合は `invalid-plan` になります。コメントや文字列も検査します。たとえば 2 行目に `import "std:fs" as fs;` を足すと、計画の読込み時に `invalid-plan` になります。
 
 ### 保存する IR と VM の上限を選ぶ
 
@@ -229,7 +243,7 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 3. `[run.paletta]` の `file-read` に追加した入力・再現用の記録名、`file-create` に新規の記録名を登録し、変更後の許可を確認します。
 4. [Luve](https://github.com/Cerune-Lang/Luve) でも同じ計画を指定し、paletta_verify から名前で試せます。
 
-[実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。数値の標準モジュールを使う場合も、作例に与える接続の許可は空で、標準入力は EOF です。
+[実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。数値の標準モジュールや `std:runtime` を使う場合も、作例に与える接続の許可は空で、標準入力は EOF です。
 
 各回の上限は 5 秒です。プログラムの実行中は標準出力と標準エラーを各 64 KiB まで取得し、合計 64 KiB 以内なら出力量の検査を通ります。これらの上限は `image_bytes` を増やしても同じです。IR と VM の生成時は、1 回ごとに標準出力を `image_bytes` の値（既定は 128 KiB）まで、標準エラーを 4 KiB まで取得します。
 

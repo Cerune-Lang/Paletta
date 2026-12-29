@@ -134,13 +134,23 @@ jobs:
               } elseif ($null -ne $row.stop) { throw "callback $($row.route) matched the other site" }
             }
           }
+          # A caught division by zero is output. The third call runs and every route exits normally.
+          $record = & $ce project run paletta @common --route vm @worker --file-root examples/runtime -- verify plan.json recover
+          $evidence = $record | ConvertFrom-Json
+          if ($LASTEXITCODE -or $evidence.passed -ne $true -or $evidence.agreement -ne $true -or
+              ($evidence.routes.route -join ',') -cne 'hir,mir,ssa,vm') { throw "runtime recovery" }
+          foreach ($row in $evidence.routes) {
+            if ($row.exit -ne 0 -or $row.status -cne 'matched' -or $row.stdout_matches -ne $true -or
+                $row.stdout_bytes -ne 23 -or $null -ne $row.stop) { throw "runtime $($row.route)" }
+          }
           # Check the import rules with list, so the pinned kit need not compile std:num::format.
-          function Assert-PlanCase([string]$source, $NumericImports, [switch]$Accept, [switch]$Images, $ImageBytes) {
+          function Assert-PlanCase([string]$source, $NumericImports, [switch]$Accept, [switch]$Images, $ImageBytes, $RuntimeImports) {
             $file = "$bad/program.ceru"
             [IO.File]::WriteAllText($file, $source)
             $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
             $row = @{ source='program.ceru'; stdout="1`n"; sha256=$sha }
             if ($PSBoundParameters.ContainsKey('NumericImports')) { $row.numeric_imports = $NumericImports }
+            if ($PSBoundParameters.ContainsKey('RuntimeImports')) { $row.runtime_imports = $RuntimeImports }
             if ($PSBoundParameters.ContainsKey('Images')) { $row.images = $Images.IsPresent }
             if ($PSBoundParameters.ContainsKey('ImageBytes')) { $row.image_bytes = $ImageBytes }
             $json = @{ schema='paletta-plan-v1'; cases=@{ numeric=$row } } | ConvertTo-Json -Depth 4
@@ -165,6 +175,23 @@ jobs:
           Assert-PlanCase 'import "std:num" as other;' $true
           Assert-PlanCase "$num $fmt`nprint(1);" $true
           Assert-PlanCase "print(1);`n$num" $true
+          $rt = 'import "std:runtime" as rt;'
+          Assert-PlanCase "$rt`nprint(1);" -RuntimeImports $true -Accept
+          Assert-PlanCase "$rt`r`nprint(1);" -RuntimeImports $true -Images -Accept
+          Assert-PlanCase "$rt`nprint(1);"
+          Assert-PlanCase "$rt`nprint(1);" -RuntimeImports $false
+          Assert-PlanCase "$rt`nprint(1);" -NumericImports $true
+          Assert-PlanCase "$rt`nprint(1);" -NumericImports $true -RuntimeImports $true
+          Assert-PlanCase "$num`nprint(1);" -NumericImports $true -RuntimeImports $false -Accept
+          foreach ($value in @($null, 0, 'true', @{})) { Assert-PlanCase 'print(1);' -RuntimeImports $value }
+          Assert-PlanCase 'import "std:runtime" as other;' -RuntimeImports $true
+          Assert-PlanCase "$rt print(1);" -RuntimeImports $true
+          Assert-PlanCase "print(1);`n$rt" -RuntimeImports $true
+          Assert-PlanCase 'import "std:io" as io;' -RuntimeImports $true
+          foreach ($extra in $rt, $num, 'import "local.ceru" as x;', 'import "std:io" as io;',
+                   'import "std:fs" as fs;', 'import "std:process::run" as p;', 'import "std:net::tcp" as tcp;', '// import') {
+            Assert-PlanCase "$rt`n$extra`nprint(1);" -RuntimeImports $true
+          }
           foreach ($size in 1, 131072, 1048576) {
             Assert-PlanCase 'print(1);' -Images -ImageBytes $size -Accept
           }

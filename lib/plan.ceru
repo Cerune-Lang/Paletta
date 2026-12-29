@@ -123,7 +123,12 @@ fn after_line(source: string, declaration: string) -> i64 {
     return 0;
 }
 
-fn imports_allowed(source: string, numeric: bool) -> bool {
+fn imports_allowed(source: string, numeric: bool, runtime: bool) -> bool {
+    if runtime {
+        if numeric { return false; }
+        offset: = after_line(source, "import \"std:runtime\" as rt;");
+        return index(json::part(source, offset, byte_len(source)), "import") < 0;
+    }
     if !numeric { return index(source, "import") < 0; }
     parse: = "import \"std:num\" as num;";
     format: = "import \"std:num::format\" as fmt;";
@@ -222,6 +227,14 @@ pub fn load_checked(filename: string) -> Load {
             numeric = allowed;
             fields = fields + 1;
         }
+        mut runtime: bool = false;
+        if json::raw(spec, "runtime_imports") != "" {
+            json::Value::Boolean { value: enabled } = json::member(spec, "runtime_imports") else {
+                return Load::Invalid {};
+            };
+            runtime = enabled;
+            fields = fields + 1;
+        }
         mut image_bytes: u64 = DEFAULT_IMAGE_BYTES;
         if json::raw(spec, "image_bytes") != "" {
             res::Result::<u64, json::ConversionError>::Ok { value: n } = json::as_u64(json::member(spec, "image_bytes")) else {
@@ -236,7 +249,7 @@ pub fn load_checked(filename: string) -> Load {
         mut start: i64 = 0;
         mut end: i64 = 0;
         source: = fs::read_text(file, 65536);
-        if (images && byte_len(source) > 16384) || !imports_allowed(source, numeric) {
+        if (images && byte_len(source) > 16384) || !imports_allowed(source, numeric, runtime) {
             return Load::Invalid {};
         }
         actual: = digest("--stdin", source);
