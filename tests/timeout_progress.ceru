@@ -1,0 +1,93 @@
+import "../lib/verify.ceru" as harness;
+import "../lib/json.ceru" as j;
+import "std:process" as p;
+import "std:string" as str;
+
+// A saved VM transfer stopped after accepting part of the image.
+// Keep the read counts distinct from the retained output lengths.
+fn transfer() -> p::Report {
+    done: = p::Cleanup::Complete { termination_requested: true };
+    return p::Report {
+        origin: p::Origin { node_id: 17, source_id: 2, start: 21, end: 36 },
+        started: p::Started::Yes {},
+        stdin_requested: 553313, stdin_accepted: 131072,
+        stdout_limit: 65536, stderr_limit: 65536, timeout_ms: 5000,
+        stdout_read: 75, stderr_read: 11, stdout_retained: 12, stderr_retained: 3,
+        progress_known: true, exit: p::Exit::Absent {},
+        failure: p::Failure::Reason {
+            code: p::FailureCode::Timeout {},
+            phase: p::Phase::Transfer { channel: p::Channel::Stdin {} },
+        },
+        cleanup: done, cleanup_reported: done,
+    };
+}
+
+fn phases(report: p::Report) -> bool {
+    values: = [
+        p::Phase::Validate {}, p::Phase::Reserve {}, p::Phase::Start {},
+        p::Phase::Transfer { channel: p::Channel::Stdin {} },
+        p::Phase::Transfer { channel: p::Channel::Stdout {} },
+        p::Phase::Transfer { channel: p::Channel::Stderr {} },
+        p::Phase::CloseStdin {}, p::Phase::Wait {}, p::Phase::Cleanup {}
+    ];
+    names: = ["validate", "reserve", "start", "stdin", "stdout", "stderr", "close-stdin", "wait", "cleanup"];
+    for (i: i64, phase: p::Phase in values) {
+        timeout: = p::Failure::Reason { code: p::FailureCode::Timeout {}, phase: phase };
+        detail: = harness::timeout_progress(p::Report { ..report, failure: timeout });
+        if !str::starts_with(detail, concat("{\"phase\":", j::quote(names[i]))) { return false; }
+    }
+    return true;
+}
+
+fn main() -> void {
+    partial: = transfer();
+    if !phases(partial) { print("phase"); return; }
+    done: = "{\"status\":\"complete\",\"termination_requested\":true}";
+    counts: = "\"stdin_requested\":553313,\"stdin_accepted\":131072,\"stdout_read\":75,\"stderr_read\":11";
+    if harness::timeout_progress(partial) != j::join(array_copy([
+        "{\"phase\":\"stdin\",\"started\":\"yes\",\"progress_known\":true,", counts,
+        ",\"cleanup\":", done, ",\"cleanup_reported\":", done, "}"
+    ])) { print("partial transfer"); return; }
+
+    // The confirmed lower bounds still matter when the final counts are unknown.
+    // A late cleanup can miss its deadline even if the host reports completion.
+    late: = p::Report {
+        ..partial, started: p::Started::Unknown {}, progress_known: false,
+        cleanup: p::Cleanup::Incomplete {
+            child_reaped: false, handles_closed: true, scope_finished: false,
+            error: p::CleanupError::Timeout {},
+        },
+    };
+    if harness::timeout_progress(late) != j::join(array_copy([
+        "{\"phase\":\"stdin\",\"started\":\"unknown\",\"progress_known\":false,", counts,
+        ",\"cleanup\":{\"status\":\"incomplete\",\"child_reaped\":false,\"handles_closed\":true,",
+        "\"scope_finished\":false,\"error\":\"timeout\"},\"cleanup_reported\":", done, "}"
+    ])) { print("unknown progress"); return; }
+
+    before_start: = p::Report {
+        ..partial, started: p::Started::No {}, stdin_accepted: 0,
+        stdout_read: 0, stderr_read: 0, stdout_retained: 0, stderr_retained: 0,
+        failure: p::Failure::Reason { code: p::FailureCode::Timeout {}, phase: p::Phase::Start {} },
+        cleanup: p::Cleanup::Absent {}, cleanup_reported: p::Cleanup::Absent {},
+    };
+    if harness::timeout_progress(before_start) != j::join(array_copy([
+        "{\"phase\":\"start\",\"started\":\"no\",\"progress_known\":true,\"stdin_requested\":553313,\"stdin_accepted\":0,",
+        "\"stdout_read\":0,\"stderr_read\":0,\"cleanup\":{\"status\":\"absent\"},\"cleanup_reported\":{\"status\":\"absent\"}}"
+    ])) { print("before start"); return; }
+
+    // Counts come from u64 fields even when the value exceeds i64.
+    large: = p::Report { ..partial, stdin_requested: 18446744073709551615u64 };
+    if j::raw(j::object(harness::timeout_progress(large)), "stdin_requested") != "18446744073709551615" {
+        print("large count"); return;
+    }
+
+    limit: = p::Failure::Reason {
+        code: p::FailureCode::OutputLimit {},
+        phase: p::Phase::Transfer { channel: p::Channel::Stdout {} },
+    };
+    if harness::timeout_progress(p::Report { ..partial, failure: limit }) != ""
+        || harness::timeout_progress(p::Report { ..partial, failure: p::Failure::None {} }) != "" {
+        print("unexpected progress"); return;
+    }
+    print("ok");
+}

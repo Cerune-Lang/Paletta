@@ -59,6 +59,81 @@ fn interrupted(report: p::Report) -> string {
     }
 }
 
+fn started(state: p::Started) -> string {
+    return match state {
+        p::Started::No {} => "no",
+        p::Started::Yes {} => "yes",
+        p::Started::Unknown {} => "unknown",
+    };
+}
+
+fn failure_phase(phase: p::Phase) -> string {
+    return match phase {
+        p::Phase::Validate {} => "validate",
+        p::Phase::Reserve {} => "reserve",
+        p::Phase::Start {} => "start",
+        p::Phase::Transfer { channel: channel } => match channel {
+            p::Channel::Stdin {} => "stdin",
+            p::Channel::Stdout {} => "stdout",
+            p::Channel::Stderr {} => "stderr",
+        },
+        p::Phase::CloseStdin {} => "close-stdin",
+        p::Phase::Wait {} => "wait",
+        p::Phase::Cleanup {} => "cleanup",
+    };
+}
+
+fn cleanup_error(reason: p::CleanupError) -> string {
+    return match reason {
+        p::CleanupError::Timeout {} => "timeout",
+        p::CleanupError::Terminate {} => "terminate",
+        p::CleanupError::Reap {} => "reap",
+        p::CleanupError::Close {} => "close",
+        p::CleanupError::InvalidResponse {} => "invalid-response",
+    };
+}
+
+fn cleanup(result: p::Cleanup) -> string {
+    match result {
+        p::Cleanup::Absent {} => { return "{\"status\":\"absent\"}"; },
+        p::Cleanup::Complete { termination_requested: asked } => {
+            return j::join(array_copy(["{\"status\":\"complete\",\"termination_requested\":", j::boolean(asked), "}"]));
+        },
+        p::Cleanup::Incomplete { child_reaped: reaped, handles_closed: closed, scope_finished: finished, error: reason } => {
+            return j::join(array_copy([
+                "{\"status\":\"incomplete\",\"child_reaped\":", j::boolean(reaped),
+                ",\"handles_closed\":", j::boolean(closed),
+                ",\"scope_finished\":", j::boolean(finished),
+                ",\"error\":", j::quote(cleanup_error(reason)), "}"
+            ]));
+        },
+    }
+}
+
+// Removing the last digit lets even the largest u64 fit in j::decimal's i64.
+fn byte_count(n: u64) -> string {
+    if n < 10u64 { return j::decimal(i64(n)); }
+    return concat(j::decimal(i64(n / 10u64)), j::decimal(i64(n % 10u64)));
+}
+
+// Only the report reaches this formatter. When progress_known is false,
+// the confirmed transfer counts are lower bounds.
+pub fn timeout_progress(report: p::Report) -> string {
+    p::Failure::Reason { code: code, phase: phase } = report.failure else { return ""; };
+    p::FailureCode::Timeout {} = code else { return ""; };
+    return j::join(array_copy([
+        "{\"phase\":", j::quote(failure_phase(phase)),
+        ",\"started\":", j::quote(started(report.started)),
+        ",\"progress_known\":", j::boolean(report.progress_known),
+        ",\"stdin_requested\":", byte_count(report.stdin_requested),
+        ",\"stdin_accepted\":", byte_count(report.stdin_accepted),
+        ",\"stdout_read\":", byte_count(report.stdout_read),
+        ",\"stderr_read\":", byte_count(report.stderr_read),
+        ",\"cleanup\":", cleanup(report.cleanup),
+        ",\"cleanup_reported\":", cleanup(report.cleanup_reported), "}"
+    ]));
+}
+
 // Keep only the NodeId from an exact, single-line runtime-v1 diagnostic.
 // The diagnostic must contain the complete expected reason and byte span.
 fn node_id(item: plan::Case, error: string) -> string {
@@ -98,6 +173,14 @@ fn describe_stop(item: plan::Case, id: string) -> string {
     return j::join(array_copy(["{\"code\":", j::quote(item.reason), ",\"node\":", id, ",\"start\":", j::decimal(item.start), ",\"end\":", j::decimal(item.end), "}"]));
 }
 
+fn failed_route(identity: string, rows: string, status: string, report: p::Report) -> Verdict {
+    mut detail: string = "";
+    if status == "timeout" {
+        detail = concat(",\"progress\":", timeout_progress(report));
+    }
+    return Verdict { passed: false, record: j::join(array_copy([identity, ",\"routes\":", rows, ",\"status\":", j::quote(status), detail, "}],\"agreement\":null,\"passed\":false}"])) };
+}
+
 fn check(item: plan::Case, identity: string) -> Verdict {
     routes: = record::routes(item.images);
     mut first_exit: i64 = 0;
@@ -125,7 +208,8 @@ fn check(item: plan::Case, identity: string) -> Verdict {
                 if status < 0 {
                     reason = interrupted(built.report);
                 }
-                return Verdict { passed: false, record: j::join(array_copy([identity, ",\"routes\":", rows, "{\"route\":", j::quote(route), ",\"stage\":\"build\",\"status\":", j::quote(reason), "}],\"agreement\":null,\"passed\":false}"])) };
+                rows = j::join(array_copy([rows, "{\"route\":", j::quote(route), ",\"stage\":\"build\""]));
+                return failed_route(identity, rows, reason, built.report);
             }
             // The image includes source text. Only the registered compiler receives it.
             input = built.stdout;
@@ -139,7 +223,7 @@ fn check(item: plan::Case, identity: string) -> Verdict {
             if length + array_len(actual.stderr) > 65536 {
                 status = "output-limit";
             }
-            return Verdict { passed: false, record: j::join(array_copy([identity, ",\"routes\":", rows, ",\"status\":", j::quote(status), "}],\"agreement\":null,\"passed\":false}"])) };
+            return failed_route(identity, rows, status, actual.report);
         }
         out: = text(actual.stdout);
         err: = text(actual.stderr);

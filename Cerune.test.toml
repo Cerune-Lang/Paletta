@@ -294,3 +294,10 @@ routes = ["hir", "mir", "ssa", "vm"]
 [tests.trace-cases.expect]
 termination = "normal"
 stdout = "ok\n"
+
+[tests.timeout-progress]
+target = "timeout-progress"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.timeout-progress.expect]
+termination = "normal"
+stdout = "ok\n"
