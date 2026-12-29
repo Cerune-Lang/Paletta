@@ -6,7 +6,7 @@ Run the same Cerune source on HIR, MIR, SSA and VM. Paletta reads the plan, laun
 
 | Case setting | Routes | Examples |
 | --- | --- | --- |
-| Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru) |
+| Omitted or `"images": false` | HIR, MIR, SSA and VM | [Division by zero](examples/stop.ceru), [bytes remaining in a packet](examples/numeric/program.ceru) |
 | `"images": true` | Those four plus saved IR and saved VM | [Sum](examples/sum.ceru), [out-of-range index](examples/array.ceru), [row copy](examples/matrix.ceru) |
 
 [Compare Native and WAT exports](docs/exports.en.md) to spot changes in parameter order, types, results and declaration locations in two reports generated from the same source.
@@ -83,6 +83,27 @@ Setting `"images": true` in the [plan](examples/plan.json) limits the source to 
 | stop | Matched reason, NodeId and the half-open UTF-8 byte range of the stopping expression. |
 
 Omit the record filename for stdout only. Record creation is exclusive. Replay requires the same plan, source and compiler. The v2 record contains their SHA-256 values, verdicts, output lengths and stop sites. Keep the original text and paths locally. Review hashes before sharing. Use the [previous version](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375) for Python v1 records.
+
+### Use numeric standard modules
+
+Use Cerune v0.12.0 to check how many bytes are still missing from an eight-byte packet. The [plan](examples/numeric/plan.json) sets `"numeric_imports": true` on the `numeric` case under `cases`.
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/numeric --process-config target/process.json -- verify plan.json numeric
+```
+
+The [example](examples/numeric/program.ceru) calls `num::parse_u64` to read the number of bytes received. It prints the number still missing, `3` for `"005"` and `0` for `"8"`. The letter in `"5x"` gives `invalid`, while `"9"` exceeds the packet size and gives `too many`. When all four routes match the four expected lines, `passed` is `true`.
+
+With `numeric_imports` set to `true`, the source may begin with either or both declarations below. Keep the aliases and spacing exactly as shown. Use each declaration at most once, in either order. Put one declaration per line with LF or CRLF line endings.
+
+| Declaration | Use |
+| --- | --- |
+| `import "std:num" as num;` | Parse integers from strings with Cerune v0.12.0 |
+| `import "std:num::format" as fmt;` | Format integers as strings with a development build that includes [Cerune #753](https://github.com/Cerune-Lang/Cerune/pull/753). `fmt::hex_u64(255u64)` returns `"ff"` |
+
+Any occurrence of `import` after these declarations results in `invalid-plan`, even in a comment or a string. If you omit `numeric_imports` or set it to `false`, Paletta checks the entire source for `import`.
+
+When `numeric_imports` is `true`, omit `images` or set it to `false`. Cerune v0.12.0 cannot build a saved image from standard input containing `import`, so Paletta reports `invalid-plan` when it reads a case with both options set to `true`.
 
 ### Find the cause of a failed check
 
@@ -178,6 +199,8 @@ Confirm the origin of the records using a trusted CI run or a local build. To ex
 3. Add each new input and replay filename to `file-read` under `[run.paletta]`. Add only new record names to `file-create`. Review the new digest.
 4. [Luve](https://github.com/Cerune-Lang/Luve) can run a named case with paletta_verify using the same plan.
 
-The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. Cases have EOF on stdin and no external grants. The first version rejects import even in comments. Each child process gets five seconds. During program execution the two streams must total at most 64 KiB, with capture limited to 64 KiB per stream. Image builds reserve 128 KiB for stdout and 4 KiB for stderr. If you have an older process.json, run configure in an empty directory to create a new one. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
+The [runner](lib/verify.ceru) passes reviewed bytes and fixed arguments. All cases, including those using numeric modules, start with EOF on stdin and no external permissions.
+
+Each child process gets five seconds. During program execution the two streams must total at most 64 KiB, with capture limited to 64 KiB per stream. Image builds reserve 128 KiB for stdout and 4 KiB for stderr. If you have an older process.json, run configure in an empty directory to create a new one. The example caps Windows job commit or Linux per-process address space at 512 MiB. Unreviewed code also requires OS or VM isolation.
 
 Follow [the workflow](.github/workflows/check.yml) to exercise [JSON](tests/json.ceru), [four- and six-route comparison and replay](tests/verify.ceru) and [wrong results, stop sites and limits](tests/rejections.ceru).

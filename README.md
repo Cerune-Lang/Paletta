@@ -6,7 +6,7 @@
 
 | 検証計画の指定 | 実行する経路 | 作例 |
 | --- | --- | --- |
-| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru) |
+| 省略または `"images": false` | HIR・MIR・SSA・VM | [ゼロ除算](examples/stop.ceru)、[パケットの残りバイト数](examples/numeric/program.ceru) |
 | `"images": true` | 上記の4経路と、保存した IR・VM | [加算](examples/sum.ceru)、[配列の添字エラー](examples/array.ceru)、[行のコピー](examples/matrix.ceru) |
 
 [Native と WAT の公開関数を比較する](docs/exports.ja.md)例では、同じソースから生成した公開一覧を読み、引数の順序や型、戻り値、宣言位置の違いを調べます。
@@ -83,6 +83,27 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 | stop | 一致した診断の理由、NodeId、元の UTF-8 の開始位置と末尾の次の位置。 |
 
 記録名を省くと標準出力だけで確認できます。記録は新規作成で、再現には同じ計画とソース、コンパイラが必要です。v2 は各 SHA-256、判定、出力量、停止位置を記録します。本文や実行パスは手元に残し、共有前にハッシュも確認してください。旧 Python 版の記録を使う場合は[当時の版](https://github.com/Cerune-Lang/Paletta/tree/323c4ee4f6970394a012ca841813bcfd5ec5b375)を使います。
+
+### 数値の標準モジュールを使う
+
+Cerune v0.12.0 で、8 バイトのパケットがあと何バイトでそろうかを調べます。[検証計画](examples/numeric/plan.json)では、`cases` の中の `numeric` に `"numeric_imports": true` を指定しています。
+
+```sh
+cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --permissions-sha256 "$pin" --file-root examples/numeric --process-config target/process.json -- verify plan.json numeric
+```
+
+[作例](examples/numeric/program.ceru)は `num::parse_u64` で受信済みのバイト数を読みます。`"005"` なら残りは `3`、`"8"` なら `0` です。数字以外を含む `"5x"` では `invalid`、8 を超える `"9"` では `too many` を出力します。4 経路でこの 4 行が計画と一致すると、結果の `passed` が `true` になります。
+
+`numeric_imports` が `true` のときは、ソースの先頭に次の宣言をそれぞれ 1 回まで、どちらの順でも書けます。別名と空白は表のとおりにし、1 行に 1 つずつ、改行には LF または CRLF を使います。
+
+| 宣言 | 用途 |
+| --- | --- |
+| `import "std:num" as num;` | Cerune v0.12.0 で文字列から整数を読む |
+| `import "std:num::format" as fmt;` | [Cerune #753](https://github.com/Cerune-Lang/Cerune/pull/753) を含む開発版で整数を文字列にする。`fmt::hex_u64(255u64)` は `"ff"` を返す |
+
+宣言の後に `import` という綴りがあると、コメントや文字列の中でも `invalid-plan` になります。`numeric_imports` を省略するか `false` にすると、ソースの先頭から同じ検査を行います。
+
+`numeric_imports` が `true` のケースでは `images` を省くか `false` にします。Cerune v0.12.0 の保存コマンドは標準入力で `import` を扱えないため、両方を `true` にすると計画の読取り時に `invalid-plan` になります。
 
 ### 失敗した経路を調べる
 
@@ -178,6 +199,8 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 3. `[run.paletta]` の `file-read` に追加した入力・再現用の記録名、`file-create` に新規の記録名を登録し、変更後の許可を確認します。
 4. [Luve](https://github.com/Cerune-Lang/Luve) でも同じ計画を指定し、paletta_verify から名前で試せます。
 
-[実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。接続の許可は空で、プログラムの標準入力は EOF です。初版はコメントを含めて import のある作例を拒否します。各回の上限は5秒、出力は標準出力と標準エラーの合計64 KiBで判定します。プログラムの実行時は各64 KiBまで取得します。保存データの生成時だけ標準出力128 KiB、標準エラー4 KiBを確保します。以前の設定をお使いの場合は、空のディレクトリで configure を実行して process.json を作り直してください。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を512 MiBに制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
+[実行器](lib/verify.ceru) が渡すのは確認済みのソースと固定の引数です。数値の標準モジュールを使う場合も、作例に与える接続の許可は空で、標準入力は EOF です。
+
+各回の上限は5秒、出力は標準出力と標準エラーの合計64 KiBで判定します。プログラムの実行時は各64 KiBまで取得します。保存データの生成時だけ標準出力128 KiB、標準エラー4 KiBを確保します。以前の設定をお使いの場合は、空のディレクトリで configure を実行して process.json を作り直してください。上の設定では Windows の Job 全体のコミット量、Linux の各プロセスのアドレス空間を512 MiBに制限します。未審査コードを実行する場合は OS や仮想マシンでの隔離も必要です。
 
 [CI の手順](.github/workflows/check.yml)で [JSON](tests/json.ceru)、[4経路・6経路と再現](tests/verify.ceru)、[誤答・停止理由・上限](tests/rejections.ceru) を試せます。
