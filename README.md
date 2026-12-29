@@ -100,6 +100,26 @@ cerune project run paletta --manifest Cerune.toml --allow-read . --route vm --pe
 
 `offset` は先頭を 0 として数えた UTF-8 の最初の不一致位置です。ここでは「海」の3バイトが一致し、次の改行で違いが現れます。片方が先に終わった場合は短い方のバイト数です。`line_endings_only` が `true` なら、両方の CRLF を LF にそろえると全文が一致します。合否は元のバイト列で決まるため、計画の改行とプログラムの出力を確認してください。記録には長さと位置、判定だけが加わります。
 
+### 保存した出力から最初に違う行を探す
+
+[compare-output](src/compare_output.ceru) は元の処理を繰り返さずに、手元の出力を比較します。標準入力の 1 行目に期待値、2 行目に実際の出力を、それぞれ JSON 文字列で渡します。次のシェルと PowerShell の例はどちらも「海」の後の LF と CRLF を比べます。
+
+```sh
+printf '%s\n' '"海\n"' '"海\r\n"' | cerune project run compare-output --manifest Cerune.toml --allow-read . --route vm
+```
+
+```powershell
+'"\u6d77\n"', '"\u6d77\r\n"' | cerune project run compare-output --manifest Cerune.toml --allow-read . --route vm
+```
+
+```text
+Different{offset: 3, line: 1, byte_in_line: 4, expected_bytes: 4, actual_bytes: 5, line_endings_only: true}
+```
+
+`offset` は先頭を 0、`line` と `byte_in_line` は 1 から数え、LF で次の行に進みます。「海」は UTF-8 で 3 バイトなので、最初の違いは 1 行目の 4 バイト目です。両方を `"海\n"` にすると `Matched{bytes: 4}` が返ります。v2 の JSON 記録と `replay` は従来どおり使えます。
+
+入力は改行込みで 1 行 16,384 バイトまでです。超えると Cerune の入力エラー `limit-exceeded` になります。行の不足は `missing-expected` または `missing-actual`、JSON 文字列の誤りは `invalid-expected` または `invalid-actual`、余分な行は `extra-input` と表示します。結果には判定と数値だけを表示します。手元の共有可能なテストデータを使ってください。
+
 ### 保存した Paletta で同じ記録を確かめる
 
 例として、公開版 v0.12.0 で上の `verify` を実行して作った `examples/array.record.json` を使います。`target/process.json` に登録したコンパイラはそのままにして、以下の2行は [Cerune の開発版 616d271e](https://github.com/Cerune-Lang/Cerune/blob/616d271e6adab632412e37d788bf3c993a7f9e1f/docs/design/owned-routes.ja.md#保存したアプリで子プロセスを実行する) で実行します。Paletta 自体を IR に保存して起動し、配列の例を先ほどと同じ6経路で検証します。

@@ -1,7 +1,39 @@
 import "../lib/evidence.ceru" as evidence;
 import "../lib/json.ceru" as j;
 
+fn output_locations() -> bool {
+    if evidence::compare_output("", "") != (evidence::Output::Matched { bytes: 0 }) { return false; }
+    if evidence::compare_output("海\0\r\n", "海\0\r\n") != (evidence::Output::Matched { bytes: 6 }) { return false; }
+
+    // A missing byte belongs to the next line only after a shared LF.
+    if evidence::compare_output("海\n", "海") != (evidence::Output::Different {
+        offset: 3, line: 1, byte_in_line: 4, expected_bytes: 4, actual_bytes: 3, line_endings_only: false
+    }) { return false; }
+    if evidence::compare_output("海\n", "海\n\0") != (evidence::Output::Different {
+        offset: 4, line: 2, byte_in_line: 1, expected_bytes: 4, actual_bytes: 5, line_endings_only: false
+    }) { return false; }
+    if evidence::compare_output("", "a") != (evidence::Output::Different {
+        offset: 0, line: 1, byte_in_line: 1, expected_bytes: 0, actual_bytes: 1, line_endings_only: false
+    }) { return false; }
+
+    // The first two bytes of 海 and 流 match. The NUL takes the first byte on line 3.
+    if evidence::compare_output("A\n\n\0海\n", "A\n\n\0流\n") != (evidence::Output::Different {
+        offset: 6, line: 3, byte_in_line: 4, expected_bytes: 8, actual_bytes: 8, line_endings_only: false
+    }) { return false; }
+    if evidence::compare_output("a\rb", "a\rc") != (evidence::Output::Different {
+        offset: 2, line: 1, byte_in_line: 3, expected_bytes: 3, actual_bytes: 3, line_endings_only: false
+    }) { return false; }
+    if evidence::compare_output("a\r\n海\n", "a\r\n海\r\n") != (evidence::Output::Different {
+        offset: 6, line: 2, byte_in_line: 4, expected_bytes: 7, actual_bytes: 8, line_endings_only: true
+    }) { return false; }
+    // The first difference is a CR, but the last line has a different value too.
+    return evidence::compare_output("\n\r\nend", "\n\nend!") == (evidence::Output::Different {
+        offset: 1, line: 2, byte_in_line: 1, expected_bytes: 6, actual_bytes: 6, line_endings_only: false
+    });
+}
+
 fn main() -> void {
+    if !output_locations() { print("output-locations"); return; }
     if evidence::stdout_diff("海\n", "海\n") != "" { return; }
     if evidence::stdout_diff("海\n", "海") != ",\"stdout_diff\":{\"expected_bytes\":4,\"offset\":3,\"line_endings_only\":false}" { return; }
     if evidence::stdout_diff("海", "流") != ",\"stdout_diff\":{\"expected_bytes\":3,\"offset\":2,\"line_endings_only\":false}" { return; }
