@@ -52,6 +52,29 @@ routes = ["hir", "mir", "ssa", "vm"]
 termination = "normal"
 stdout = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
 
+[tests.json-member]
+target = "member-space"
+routes = ["hir", "mir", "ssa", "vm"]
+array_heap_limit = 208
+stdin = '''
+{"id":"a","label":""}
+{"id":2,"label":null}
+{"id":3,"count":0}
+{"id":"last","label":"ok"}
+'''
+[tests.json-member.expect]
+termination = "normal"
+stdout = '''
+"a"
+Text{text: ""}
+2
+Null{}
+3
+Missing{}
+"last"
+Text{text: "ok"}
+'''
+
 [tests.sum]
 target = "sum"
 routes = ["hir", "mir", "ssa", "vm"]

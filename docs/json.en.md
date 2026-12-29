@@ -31,6 +31,25 @@ fn expected(input: string) -> bool {
 
 The older `object` API reports success in `valid`. Both `field` and `decode` also return an empty string on failure. Prefer `member` when an empty string is a valid input.
 
+## Read an ID and a field from each line
+
+The [example](../examples/member_space.ceru) calls `object` on each line of standard input. It prints the original spelling of the ID followed by the value of `label`. The four lines cover an empty string, an explicit `null`, an omitted field and another text value.
+
+| Input line | `raw(obj, "id")` | `member(obj, "label")` |
+| --- | --- | --- |
+| `{"id":"a","label":""}` | `"a"` | `Text{text: ""}` |
+| `{"id":2,"label":null}` | `2` | `Null{}` |
+| `{"id":3,"count":0}` | `3` | `Missing{}` |
+| `{"id":"last","label":"ok"}` | `"last"` | `Text{text: "ok"}` |
+
+`member` calls `position(borrow obj.names, key)` to find the first matching name, then `get(borrow obj.values, index)` to read the value at that index. Borrowing both arrays saves the copies previously made when passing the object to `raw(obj, key)`.
+
+With Cerune 0.12.0 on Windows x86-64, the smallest array heap limit that prints all four results fell from 256 B to 208 B on HIR, MIR, SSA and VM. At 207 B the program prints the last ID, then stops with `allocation-limit-exceeded`. The [registered test](../Cerune.test.toml) checks all eight output lines at 208 B.
+
+```sh
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case json-member
+```
+
 ## Convert settings to typed values
 
 `as_text`, `as_bool`, `as_i64` and `as_u64` return `Result<T, ConversionError>`. The [rule test](../tests/json.ceru) uses the following bindings to construct a `Rule`. Each `?` returns the first conversion error to the caller.

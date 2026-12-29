@@ -1,5 +1,6 @@
 // JSON strings and object fields shared by the plan reader and stdio clients.
 // Keep raw value spellings (including JSON-RPC ids) until the caller chooses a type.
+import "std:collections" as col;
 import "std:string" as str;
 import "std:option" as opt;
 import "std:num" as num;
@@ -657,7 +658,12 @@ pub fn member(obj: Object, key: string) -> Value {
     if !obj.valid || array_len(obj.names) != array_len(obj.values) {
         return Value::Error { reason: "invalid-object", offset: 0 };
     }
-    source: = raw(obj, key);
+    opt::Option::<i64>::Some { value: index } = col::position(borrow obj.names, key) else {
+        return Value::Missing {};
+    };
+    opt::Option::<string>::Some { value: source } = col::get(borrow obj.values, index) else {
+        return Value::Error { reason: "invalid-object", offset: 0 };
+    };
     if source == "" { return Value::Missing {}; }
     return read(source, byte_len(source));
 }

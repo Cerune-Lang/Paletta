@@ -31,6 +31,25 @@ fn expected(input: string) -> bool {
 
 従来の `object` は成否を `valid` に入れます。`field` と `decode` は読めなかった場合にも空文字列を返すので、空文字列を有効な入力として扱うときは `member` が適しています。
 
+## 1行ずつ ID と項目を読む
+
+[作例](../examples/member_space.ceru)は標準入力の各行を `object` で読み、ID の元の表記と `label` の値を順に表示します。空文字列、`null`、項目の省略を判別した後も、次の行を続けて読めます。
+
+| 入力する行 | `raw(obj, "id")` | `member(obj, "label")` |
+| --- | --- | --- |
+| `{"id":"a","label":""}` | `"a"` | `Text{text: ""}` |
+| `{"id":2,"label":null}` | `2` | `Null{}` |
+| `{"id":3,"count":0}` | `3` | `Missing{}` |
+| `{"id":"last","label":"ok"}` | `"last"` | `Text{text: "ok"}` |
+
+`member` は `position(borrow obj.names, key)` で最初に一致した名前の位置を探し、`get(borrow obj.values, index)` で同じ位置の値を読みます。こうして2つの配列を借りると、従来の `raw(obj, key)` 呼出しで生じていた配列のコピーを省けます。
+
+Windows x86-64 の Cerune 0.12.0 で上の4行を順に入力すると、最後まで表示できる最小の配列上限は HIR・MIR・SSA・VM ともに 256 B から 208 B に下がりました。207 B では最後の ID を表示した後で `allocation-limit-exceeded` が発生します。[登録試験](../Cerune.test.toml)は 208 B で全8行の出力を照合します。
+
+```sh
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case json-member
+```
+
 ## 設定を型に変換する
 
 `as_text`、`as_bool`、`as_i64`、`as_u64` は `Result<T, ConversionError>` を返します。たとえば[テストの rule 関数](../tests/json.ceru)は次のように項目を取り出し、`Rule` 型の値にまとめます。各行の `?` は変換に失敗した時点で呼出し元にエラーを返します。
