@@ -27,6 +27,23 @@ termination = "runtime-stop"
 stdout = ""
 stop = { family = "file-v1", code = "unconfigured", source = "std:fs", line = 6, column = 5 }
 
+[tests.configure-image-overflow]
+target = "configure"
+routes = ["hir", "mir", "ssa", "vm"]
+args = ["linux", "/compiler", "/empty", "/supervisor", "--image-bytes", "1048577"]
+[tests.configure-image-overflow.expect]
+termination = "normal"
+stdout = "Expected --image-bytes N with N from 1 to 1048576\n"
+
+[tests.configure-image-max]
+target = "configure"
+routes = ["hir", "mir", "ssa", "vm"]
+args = ["windows", "compiler.exe", "empty", "--image-bytes", "1048576"]
+[tests.configure-image-max.expect]
+termination = "runtime-stop"
+stdout = ""
+stop = { family = "file-v1", code = "unconfigured", source = "std:fs", line = 6, column = 5 }
+
 [tests.compare-constants]
 target = "compare-constants"
 routes = ["hir", "mir", "ssa", "vm"]
