@@ -49,7 +49,7 @@ pub fn finish(identity: string, rows: string, agree: bool, passed: bool) -> stri
     return j::join(array_copy([identity, ",\"routes\":", rows, "],\"agreement\":", j::boolean(agree), ",\"passed\":", j::boolean(passed), "}"]));
 }
 
-fn digest(s: string) -> bool {
+pub fn is_sha256_hex(s: string) -> bool {
     if byte_len(s) != 64 { return false; }
     for (mut i: i64 = 0; i < 64; i = i + 1) {
         b: = s[i];
@@ -67,7 +67,7 @@ pub fn routes(images: bool) -> [string] {
 
 // Compare the entire canonical success record, including order and byte counts.
 pub fn normal(record: string, name: string, plan: string, source: string, compiler: string, length: i64) -> bool {
-    if !digest(plan) || !digest(source) || !digest(compiler) || length < 0 || length > 65536 {
+    if !is_sha256_hex(plan) || !is_sha256_hex(source) || !is_sha256_hex(compiler) || length < 0 || length > 65536 {
         return false;
     }
     names: = routes(false);
@@ -87,12 +87,12 @@ pub fn cisa(record: string, compiler: string) -> bool {
 // The caller supplies the approved ELF digest independently of the report.
 // Return only the ISO digest, never guest output or debugger messages.
 pub fn boot_iso(record: string, elf: string) -> string {
-    if !digest(elf) || byte_len(record) > 512 { return ""; }
+    if !is_sha256_hex(elf) || byte_len(record) > 512 { return ""; }
     report: = j::object(record);
     if !report.valid || array_len(report.names) != 6 || j::field(report, "schema") != "liseos-entry-v1" || j::field(report, "machine") != "x86_64-q35" || j::field(report, "entry") != "main" || j::raw(report, "reached") != "true" || j::field(report, "elf_sha256") != elf {
         return "";
     }
     iso: = j::field(report, "iso_sha256");
-    if !digest(iso) { return ""; }
+    if !is_sha256_hex(iso) { return ""; }
     return iso;
 }

@@ -31,6 +31,18 @@ entry = "lib/evidence.ceru"
 kind = "library"
 entry = "lib/verify.ceru"
 
+[targets.constant-evaluations]
+kind = "library"
+entry = "lib/constant_evaluations.ceru"
+
+[targets.compare-constants]
+kind = "application"
+entry = "src/compare_constants.ceru"
+
+[targets.constant-cases]
+kind = "test"
+entry = "tests/constant_evaluations.ceru"
+
 [targets.exports]
 kind = "library"
 entry = "lib/exports.ceru"

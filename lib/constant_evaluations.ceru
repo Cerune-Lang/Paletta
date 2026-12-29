@@ -1,0 +1,114 @@
+// Compare constant evaluation counts in two inspect-image --json reports.
+import "json.ceru" as j;
+import "evidence.ceru" as evidence;
+import "std:option" as opt;
+import "std:result" as res;
+
+pub const MAX_BYTES: i64 = 32768;
+
+pub enum Comparison {
+    Match { count: i64, steps: i64 },
+    Unrecorded,
+    Missing { side: string, id: i64 },
+    Different { id: i64, ir_steps: i64, vm_steps: i64 },
+    Rejected { side: string, reason: string, index: i64 }
+}
+
+type Entry { id: i64, steps: i64 }
+
+enum Report {
+    Valid { source: string, rows: [Entry] },
+    Invalid { reason: string, index: i64 }
+}
+
+fn integer(row: j::FieldIndex, key: string) -> i64 {
+    number: = j::Value::Number { raw: j::indexed_raw(row, key) };
+    res::Result::<u64, j::ConversionError>::Ok { value: n } = j::as_u64(number) else { return -1; };
+    if n > 9223372036854775807u64 { return -1; }
+    return i64(n);
+}
+
+fn read(input: string, route: string) -> Report {
+    j::Indexed::Fields { fields: root } = j::index_object(input, MAX_BYTES) else {
+        return Report::Invalid { reason: "json", index: -1 };
+    };
+    if j::decode(j::indexed_raw(root, "schema")) != "cerune-image-inspection-v1"
+        || integer(root, "semantics_version") != 1 {
+        return Report::Invalid { reason: "version", index: -1 };
+    }
+    if j::decode(j::indexed_raw(root, "route")) != route {
+        return Report::Invalid { reason: "route", index: -1 };
+    }
+    sources: = j::object(j::indexed_raw(root, "sources"));
+    source: = j::field(sources, "source_sha256");
+    if !evidence::is_sha256_hex(source) {
+        return Report::Invalid { reason: "source", index: -1 };
+    }
+
+    blank: = Entry { id: 0, steps: 0 };
+    opt::Option::<[j::Span]>::Some { value: list } = j::item_spans(root, "constant_evaluations", byte_len(input)) else {
+        // The compiler omits the field when there are no recorded counts.
+        if j::indexed_raw(root, "constant_evaluations") == "" {
+            return Report::Valid { source: source, rows: array_repeat::<Entry>(blank, 0) };
+        }
+        return Report::Invalid { reason: "constant_evaluations", index: -1 };
+    };
+    mut rows: [Entry] = array_repeat::<Entry>(blank, array_len(list));
+    mut previous: i64 = -1;
+    for (i: i64, span: j::Span in borrow list) {
+        opt::Option::<j::FieldIndex>::Some { value: row } = j::object_at(input, span) else {
+            return Report::Invalid { reason: "entry", index: i };
+        };
+        id: = integer(row, "id");
+        if id <= previous { return Report::Invalid { reason: "id", index: i }; }
+        steps: = integer(row, "evaluation_steps");
+        if steps < 1 || steps > 100000 {
+            return Report::Invalid { reason: "evaluation_steps", index: i };
+        }
+        rows[i] = Entry { id: id, steps: steps };
+        previous = id;
+    }
+    return Report::Valid { source: source, rows: rows };
+}
+
+// IDs follow declaration order and can skip constants with no recorded count.
+fn compare_rows(borrow ir: [Entry], borrow vm: [Entry]) -> Comparison {
+    mut total: i64 = 0;
+    for (i: i64, a: Entry in borrow ir) {
+        if i >= array_len(vm) || a.id < vm[i].id {
+            return Comparison::Missing { side: "vm", id: a.id };
+        }
+        b: = vm[i];
+        if a.id > b.id { return Comparison::Missing { side: "ir", id: b.id }; }
+        if a.steps != b.steps {
+            return Comparison::Different { id: a.id, ir_steps: a.steps, vm_steps: b.steps };
+        }
+        total = total + a.steps;
+    }
+    if array_len(ir) < array_len(vm) {
+        return Comparison::Missing { side: "ir", id: vm[array_len(ir)].id };
+    }
+    if array_len(ir) == 0 { return Comparison::Unrecorded {}; }
+    return Comparison::Match { count: array_len(ir), steps: total };
+}
+
+pub fn compare(ir: string, vm: string) -> Comparison {
+    match read(ir, "ir") {
+        Report::Invalid { reason: reason, index: i } => {
+            return Comparison::Rejected { side: "ir", reason: reason, index: i };
+        },
+        Report::Valid { source: left, rows: a } => {
+            match read(vm, "vm") {
+                Report::Invalid { reason: reason, index: i } => {
+                    return Comparison::Rejected { side: "vm", reason: reason, index: i };
+                },
+                Report::Valid { source: right, rows: b } => {
+                    if left != right {
+                        return Comparison::Rejected { side: "pair", reason: "source", index: -1 };
+                    }
+                    return compare_rows(borrow a, borrow b);
+                },
+            }
+        },
+    }
+}

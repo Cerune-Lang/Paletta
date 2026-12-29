@@ -1,0 +1,84 @@
+import "../lib/constant_evaluations.ceru" as counts;
+import "../lib/json.ceru" as j;
+
+const SOURCE: string = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn report(route: string, source: string, rows: string) -> string {
+    mut field: string = "";
+    if rows != "" { field = concat(",\"constant_evaluations\":", rows); }
+    return j::join(array_copy(["{\"schema\":\"cerune-image-inspection-v1\",\"semantics_version\":1,\"route\":",
+        j::quote(route), ",\"sources\":{\"source_sha256\":", j::quote(source), "}", field, "}"]));
+}
+
+fn rejected(ir: string, vm: string, side: string, reason: string, index: i64) -> bool {
+    counts::Comparison::Rejected { side: s, reason: why, index: i } = counts::compare(ir, vm) else { return false; };
+    return s == side && why == reason && i == index;
+}
+
+fn missing(ir: string, vm: string, side: string, id: i64) -> bool {
+    counts::Comparison::Missing { side: s, id: n } = counts::compare(ir, vm) else { return false; };
+    return s == side && n == id;
+}
+
+fn main() -> void {
+    a: = "{\"id\":2,\"evaluation_steps\":39}";
+    b: = "{\"id\":5,\"evaluation_steps\":9}";
+    rows: = j::join(array_copy(["[", a, ",", b, "]"]));
+    ir: = report("ir", SOURCE, rows);
+    vm: = report("vm", SOURCE, rows);
+    short: = j::join(array_copy(["[", a, "]"]));
+    late: = j::join(array_copy(["[", b, "]"]));
+
+    // A shorter list can omit the first entry, the last entry or every entry.
+    empty_ir: = report("ir", SOURCE, "");
+    empty_vm: = report("vm", SOURCE, "");
+    counts::Comparison::Unrecorded {} = counts::compare(empty_ir, empty_vm) else { print("absent"); return; };
+    counts::Comparison::Unrecorded {} = counts::compare(empty_ir, report("vm", SOURCE, "[]")) else { print("empty"); return; };
+    if !missing(ir, empty_vm, "vm", 2) || !missing(empty_ir, vm, "ir", 2)
+        || !missing(ir, report("vm", SOURCE, short), "vm", 5)
+        || !missing(report("ir", SOURCE, short), vm, "ir", 5)
+        || !missing(ir, report("vm", SOURCE, late), "vm", 2)
+        || !missing(report("ir", SOURCE, late), vm, "ir", 2) {
+        print("missing"); return;
+    }
+
+    changed: = report("vm", SOURCE, "[{\"id\":2,\"evaluation_steps\":39},{\"id\":5,\"evaluation_steps\":8}]");
+    counts::Comparison::Different { id: id, ir_steps: left, vm_steps: right } = counts::compare(ir, changed) else {
+        print("different"); return;
+    };
+    if id != 5 || left != 9 || right != 8 { print("first difference"); return; }
+
+    // The limit applies to each initializer. The total can exceed 100000.
+    limit: = "[{\"id\":0,\"evaluation_steps\":100000},{\"id\":1,\"evaluation_steps\":1}]";
+    counts::Comparison::Match { count: n, steps: total } = counts::compare(report("ir", SOURCE, limit), report("vm", SOURCE, limit)) else {
+        print("limit"); return;
+    };
+    if n != 2 || total != 100001 { print("total"); return; }
+
+    other: = "1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    if !rejected(ir, report("vm", other, rows), "pair", "source", -1)
+        || !rejected(ir, report("vm", "bad", rows), "vm", "source", -1)
+        || !rejected(vm, ir, "ir", "route", -1)
+        || !rejected("{}", vm, "ir", "version", -1)
+        || !rejected(ir, report("vm", SOURCE, "null"), "vm", "constant_evaluations", -1)
+        || !rejected(ir, report("vm", SOURCE, "[0]"), "vm", "entry", 0) {
+        print("report"); return;
+    }
+
+    duplicate: = j::join(array_copy(["[", a, ",", a, "]"]));
+    descending: = j::join(array_copy(["[", b, ",", a, "]"]));
+    if !rejected(ir, report("vm", SOURCE, duplicate), "vm", "id", 1)
+        || !rejected(ir, report("vm", SOURCE, descending), "vm", "id", 1)
+        || !rejected(ir, report("vm", SOURCE, "[{\"id\":0,\"\\u0069d\":1,\"evaluation_steps\":5}]"), "vm", "json", -1)
+        || !rejected(ir, report("vm", SOURCE, "[{\"id\":9223372036854775808,\"evaluation_steps\":1}]"), "vm", "id", 0)
+        || !rejected(ir, report("vm", SOURCE, "[{\"evaluation_steps\":2}]"), "vm", "id", 0) {
+        print("id"); return;
+    }
+    for (i: i64, bad: string in ["0", "100001", "-1", "1.5", "1e1", "\"1\"", "true", "null"]) {
+        invalid: = j::join(array_copy(["[", b, ",{\"id\":6,\"evaluation_steps\":", bad, "}]"]));
+        if !rejected(ir, report("vm", SOURCE, invalid), "vm", "evaluation_steps", 1) {
+            print(i); return;
+        }
+    }
+    print("ok");
+}

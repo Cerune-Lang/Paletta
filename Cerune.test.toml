@@ -27,6 +27,24 @@ termination = "runtime-stop"
 stdout = ""
 stop = { family = "file-v1", code = "unconfigured", source = "std:fs", line = 6, column = 5 }
 
+[tests.compare-constants]
+target = "compare-constants"
+routes = ["hir", "mir", "ssa", "vm"]
+stdin = '''
+{"schema":"cerune-image-inspection-v1","route":"ir","format_version":65,"semantics_version":1,"sources":{"source_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","files":[{"name":"private.ceru"}]},"constant_evaluations":[{"id":2,"evaluation_steps":39},{"id":5,"evaluation_steps":9}]}
+{"schema":"cerune-image-inspection-v1","route":"vm","format_version":58,"semantics_version":1,"sources":{"source_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},"constant_evaluations":[{"evaluation_steps":39,"id":2},{"evaluation_steps":9,"id":5}]}
+'''
+[tests.compare-constants.expect]
+termination = "normal"
+stdout = "Match{count: 2, steps: 48}\n"
+
+[tests.constant-cases]
+target = "constant-cases"
+routes = ["hir", "mir", "ssa", "vm"]
+[tests.constant-cases.expect]
+termination = "normal"
+stdout = "ok\n"
+
 [tests.exports]
 target = "exports-test"
 routes = ["hir", "mir", "ssa", "vm"]
