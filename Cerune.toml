@@ -27,6 +27,10 @@ entry = "lib/plan.ceru"
 kind = "library"
 entry = "lib/evidence.ceru"
 
+[targets.compare-output]
+kind = "application"
+entry = "src/compare_output.ceru"
+
 [targets.verify]
 kind = "library"
 entry = "lib/verify.ceru"
