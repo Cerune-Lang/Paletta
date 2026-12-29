@@ -1,5 +1,6 @@
 import "../lib/constant_evaluations.ceru" as counts;
 import "../lib/json.ceru" as j;
+import "std:env" as env;
 
 const SOURCE: string = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -26,6 +27,15 @@ fn main() -> void {
     rows: = j::join(array_copy(["[", a, ",", b, "]"]));
     ir: = report("ir", SOURCE, rows);
     vm: = report("vm", SOURCE, rows);
+    // Each registered case gets its own project test worker and time limit.
+    env::Argument::Value { text: group } = env::arg(0) else { print("missing group"); return; };
+    if group == "pairs" { compare_pairs(a, b, ir, vm); return; }
+    if group == "reports" { check_reports(a, b, rows, ir, vm); return; }
+    if group == "steps" { check_steps(b, ir); return; }
+    print("unknown group");
+}
+
+fn compare_pairs(a: string, b: string, ir: string, vm: string) -> void {
     short: = j::join(array_copy(["[", a, "]"]));
     late: = j::join(array_copy(["[", b, "]"]));
 
@@ -55,6 +65,10 @@ fn main() -> void {
     };
     if n != 2 || total != 100001 { print("total"); return; }
 
+    print("ok");
+}
+
+fn check_reports(a: string, b: string, rows: string, ir: string, vm: string) -> void {
     other: = "1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     if !rejected(ir, report("vm", other, rows), "pair", "source", -1)
         || !rejected(ir, report("vm", "bad", rows), "vm", "source", -1)
@@ -74,6 +88,10 @@ fn main() -> void {
         || !rejected(ir, report("vm", SOURCE, "[{\"evaluation_steps\":2}]"), "vm", "id", 0) {
         print("id"); return;
     }
+    print("ok");
+}
+
+fn check_steps(b: string, ir: string) -> void {
     for (i: i64, bad: string in ["0", "100001", "-1", "1.5", "1e1", "\"1\"", "true", "null"]) {
         invalid: = j::join(array_copy(["[", b, ",{\"id\":6,\"evaluation_steps\":", bad, "}]"]));
         if !rejected(ir, report("vm", SOURCE, invalid), "vm", "evaluation_steps", 1) {

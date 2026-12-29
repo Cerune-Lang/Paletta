@@ -6,11 +6,13 @@
 
 ## 同梱例で試す
 
-Paletta のルートで Cerune v0.12.0 を使います。[最初の例](../Cerune.test.toml)は ID `2` と `5` の記録を照合します。[次の例](../tests/constant_evaluations.ceru)では記録の欠落、ID の重複、命令数の上限などを確かめます。
+Paletta のルートで Cerune v0.12.0 を使います。[最初の例](../Cerune.test.toml)は ID `2` と `5` の記録を照合します。[続く 3 例](../tests/constant_evaluations.ceru)では記録の欠落、ID の重複、命令数の上限などを確かめます。
 
 ```sh
 cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case compare-constants
 cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case constant-cases
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case constant-reports
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case constant-steps
 ```
 
 ## 自分で作ったデータを調べる

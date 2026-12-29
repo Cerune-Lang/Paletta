@@ -41,7 +41,24 @@ stdout = "Match{count: 2, steps: 48}\n"
 [tests.constant-cases]
 target = "constant-cases"
 routes = ["hir", "mir", "ssa", "vm"]
+args = ["pairs"]
 [tests.constant-cases.expect]
+termination = "normal"
+stdout = "ok\n"
+
+[tests.constant-reports]
+target = "constant-cases"
+routes = ["hir", "mir", "ssa", "vm"]
+args = ["reports"]
+[tests.constant-reports.expect]
+termination = "normal"
+stdout = "ok\n"
+
+[tests.constant-steps]
+target = "constant-cases"
+routes = ["hir", "mir", "ssa", "vm"]
+args = ["steps"]
+[tests.constant-steps.expect]
 termination = "normal"
 stdout = "ok\n"
 

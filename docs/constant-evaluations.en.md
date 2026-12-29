@@ -6,11 +6,13 @@ Check whether IR and VM images built from the same source record the same instru
 
 ## Try the bundled examples
 
-Run these commands from the Paletta root with Cerune v0.12.0. The [first example](../Cerune.test.toml) compares entries for IDs `2` and `5`. The [second example](../tests/constant_evaluations.ceru) covers missing entries, duplicate IDs and the instruction limit.
+Run these commands from the Paletta root with Cerune v0.12.0. The [first example](../Cerune.test.toml) compares entries for IDs `2` and `5`. The [next three examples](../tests/constant_evaluations.ceru) cover missing entries, duplicate IDs and the instruction limit.
 
 ```sh
 cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case compare-constants
 cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case constant-cases
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case constant-reports
+cerune project test --manifest Cerune.toml --tests Cerune.test.toml --allow-read . --case constant-steps
 ```
 
 ## Inspect your own images
